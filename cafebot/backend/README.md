@@ -117,3 +117,17 @@ Active promotions from `../data/promotions.json` go into the system prompt (`{{A
 - `pickupTime` is optional free text, up to 50 characters, such as "6:30 pm" or "as soon as possible". Send `null` to clear it. Opening hours aren't known yet, so the time isn't checked, and the summary says the restaurant will confirm it.
 - The delivery fee becomes 0, and promotions are re-checked for the new order type.
 - The reply includes `missing` (what is still needed before checkout) and `question` (one short question asking only for that, or `null`). The AI gets the same information, so it asks only for missing details.
+
+## Delivery
+
+`POST /api/order/delivery` chooses delivery and stores the customer's details:
+
+```json
+{ "sessionId": "...", "name": "Sara", "phone": "+974 5555 1234", "address": "Building 12, Street 340, Al Sadd", "unit": "Flat 4B", "deliveryInstructions": "Call on arrival" }
+```
+
+- Only the fields you send are changed, so details can be given one at a time. Nothing is filled in by guessing.
+- Required before checkout: `name` (1 to 80 characters), `phone` (8 to 15 digits, with optional `+`, spaces or dashes) and `address` (up to 300 characters).
+- Optional: `unit` (apartment or unit number, up to 50 characters) and `deliveryInstructions` (up to 200 characters). Send `null` or `""` to clear them.
+- The delivery fee stays `null` (not confirmed), and promotions are re-checked. Switching between pickup and delivery clears the other type's fields (pickup time, or address, unit and instructions).
+- As with pickup, the reply has `missing` and one `question`, asked in this order: name and mobile number, then the full address. The address question also asks for the apartment or unit number and delivery instructions, without assuming there are any.

@@ -280,7 +280,14 @@ type Order = {
   items: OrderLine[];
   orderType: "delivery" | "takeaway" | null;
   // "takeaway" is customer pickup at the restaurant.
-  customer: { name: string | null; phone: string | null; address: string | null; pickupTime: string | null };
+  customer: {
+    name: string | null;
+    phone: string | null;
+    address: string | null;
+    unit: string | null; // apartment, flat or unit number, for delivery
+    deliveryInstructions: string | null;
+    pickupTime: string | null;
+  };
   promotion: { id: string; name: string } | null;
   totals: { currency: string; subtotal: number; discount: number; deliveryFee: number | null; total: number };
   confirmation: { customerConfirmed: boolean; confirmedAt: string | null };
@@ -299,7 +306,7 @@ function newOrder(): Order {
   return {
     items: [],
     orderType: null,
-    customer: { name: null, phone: null, address: null, pickupTime: null },
+    customer: { name: null, phone: null, address: null, unit: null, deliveryInstructions: null, pickupTime: null },
     promotion: null,
     totals: { currency, subtotal: 0, discount: 0, deliveryFee: null, total: 0 },
     confirmation: { customerConfirmed: false, confirmedAt: null },
@@ -544,10 +551,12 @@ function removeItem(order: Order, input: Record<string, unknown>): { ok: true; r
 // Chooses pickup (takeaway) and stores the customer's details: { name?, pickupTime? }.
 // Only the fields sent are changed. Pickup time is the customer's own words
 // (for example "6:30 pm" or "as soon as possible"); the restaurant confirms it.
-function setPickup(order: Order, input: Record<string, unknown>): { ok: true } | { ok: false; error: string } {
-  const text = (value: unknown, max: number) =>
-    typeof value === "string" && value.trim() !== "" && value.trim().length <= max ? value.trim() : null;
+// Trimmed text within a length limit, or null.
+const cleanText = (value: unknown, max: number) =>
+  typeof value === "string" && value.trim() !== "" && value.trim().length <= max ? value.trim() : null;
 
+function setPickup(order: Order, input: Record<string, unknown>): { ok: true } | { ok: false; error: string } {
+  const text = cleanText;
   const name = input.name === undefined ? order.customer.name : text(input.name, 80);
   if (name === null && input.name !== undefined) return { ok: false, error: "name must be text of 1 to 80 characters." };
 
@@ -559,7 +568,52 @@ function setPickup(order: Order, input: Record<string, unknown>): { ok: true } |
 
   order.orderType = "takeaway";
   order.totals.deliveryFee = 0; // no delivery for pickup
-  order.customer = { ...order.customer, name, pickupTime, address: null };
+  order.customer = { ...order.customer, name, pickupTime, address: null, unit: null, deliveryInstructions: null };
+  updateTotals(order); // order type can change which promotions apply
+  return { ok: true };
+}
+
+// Chooses delivery and stores { name?, phone?, address?, unit?, deliveryInstructions? }.
+// Only the fields sent are changed; nothing is ever filled in by guessing.
+// Optional fields (unit, deliveryInstructions) can be cleared with null or "".
+function setDelivery(order: Order, input: Record<string, unknown>): { ok: true } | { ok: false; error: string } {
+  const c = order.customer;
+  const required: [keyof Order["customer"], number, string][] = [
+    ["name", 80, "name must be text of 1 to 80 characters."],
+    ["address", 300, "address must be text of 1 to 300 characters."],
+  ];
+  const next = { ...c };
+  for (const [field, max, error] of required) {
+    if (input[field] === undefined) continue;
+    const value = cleanText(input[field], max);
+    if (value === null) return { ok: false, error };
+    next[field] = value;
+  }
+
+  if (input.phone !== undefined) {
+    // Digits with optional +, spaces or dashes; 8 to 15 digits (Qatar mobiles have 8).
+    const phone = typeof input.phone === "string" ? input.phone.trim() : "";
+    const digits = phone.replace(/\D/g, "");
+    if (!/^\+?[\d\s-]+$/.test(phone) || digits.length < 8 || digits.length > 15) {
+      return { ok: false, error: "phone must be a valid mobile number, for example +974 5555 1234." };
+    }
+    next.phone = phone;
+  }
+
+  for (const [field, max] of [["unit", 50], ["deliveryInstructions", 200]] as const) {
+    if (input[field] === undefined) continue;
+    if (input[field] === null || input[field] === "") {
+      next[field] = null;
+      continue;
+    }
+    const value = cleanText(input[field], max);
+    if (value === null) return { ok: false, error: `${field} must be text of at most ${max} characters.` };
+    next[field] = value;
+  }
+
+  order.orderType = "delivery";
+  order.totals.deliveryFee = null; // not verified yet; the restaurant confirms it
+  order.customer = { ...next, pickupTime: null };
   updateTotals(order); // order type can change which promotions apply
   return { ok: true };
 }
@@ -575,6 +629,19 @@ function missingInfo(order: Order): { missing: string[]; question: string | null
         ? "What name should we put the order under?"
         : "What name should we put the order under? You can also tell us a pickup time if you like.",
     };
+  }
+  if (order.orderType === "delivery") {
+    const { name, phone, address } = order.customer;
+    if (!name && !phone) return { missing: ["name", "phone"], question: "What name and mobile number should we use for the delivery?" };
+    if (!name) return { missing: ["name"], question: "What name should we put the order under?" };
+    if (!phone) return { missing: ["phone"], question: "What mobile number can the driver reach you on?" };
+    if (!address) {
+      return {
+        missing: ["address"],
+        question:
+          "What is the full delivery address? Please include the apartment or unit number if there is one, and any delivery instructions.",
+      };
+    }
   }
   return { missing: [], question: null };
 }
@@ -595,6 +662,15 @@ function orderSummaryText(order: Order): string {
           `Pickup time: ${order.customer.pickupTime ?? "not specified"} (the restaurant will confirm)`,
         ]
       : [];
+  const c = order.customer;
+  const delivery =
+    order.orderType === "delivery"
+      ? [
+          `Delivery for: ${c.name ?? "(name needed)"}, ${c.phone ?? "(mobile number needed)"}`,
+          `Address: ${c.address ?? "(address needed)"}${c.unit ? `, unit ${c.unit}` : ""}`,
+          ...(c.deliveryInstructions ? [`Delivery instructions: ${c.deliveryInstructions}`] : []),
+        ]
+      : [];
   return [
     "Your order:",
     ...lines,
@@ -602,6 +678,7 @@ function orderSummaryText(order: Order): string {
     ...(order.promotion ? [`Promotion: ${order.promotion.name} -${currency} ${order.totals.discount.toFixed(2)}`] : []),
     `Total: ${currency} ${order.totals.total.toFixed(2)}${feeNote}`,
     ...pickup,
+    ...delivery,
   ].join("\n");
 }
 
@@ -683,7 +760,7 @@ const server = createServer(async (req, res) => {
   }
 
   const url = new URL(req.url ?? "/", "http://localhost");
-  const routes = ["/api/chat", "/api/order", "/api/order/items", "/api/order/pickup"];
+  const routes = ["/api/chat", "/api/order", "/api/order/items", "/api/order/pickup", "/api/order/delivery"];
   if (!routes.includes(url.pathname)) return sendJson(res, 404, { error: "Not found." });
   if (req.method === "OPTIONS") {
     res.writeHead(204);
@@ -719,10 +796,13 @@ const server = createServer(async (req, res) => {
 
   // POST /api/order/items adds one menu item: { sessionId?, itemId, option?, quantity?, notes? }
   // POST /api/order/pickup chooses pickup and stores { sessionId, name?, pickupTime? }
-  if (url.pathname === "/api/order/pickup") {
+  // POST /api/order/delivery chooses delivery and stores
+  // { sessionId, name?, phone?, address?, unit?, deliveryInstructions? }
+  if (url.pathname === "/api/order/pickup" || url.pathname === "/api/order/delivery") {
     const session = getSession(fields.sessionId);
     if (!session) return sendJson(res, 503, { error: FRIENDLY_ERROR });
-    const result = setPickup(session.order, fields);
+    const set = url.pathname === "/api/order/pickup" ? setPickup : setDelivery;
+    const result = set(session.order, fields);
     if (!result.ok) return sendJson(res, 400, { sessionId: session.sessionId, error: result.error });
     return sendJson(res, 200, { ...session, summary: orderSummaryText(session.order), ...missingInfo(session.order) });
   }
