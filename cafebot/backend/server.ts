@@ -7,7 +7,9 @@
 // Run with: npm start (inside cafebot/backend). Needs Node.js 22.18 or newer.
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 
 // ---------- Settings (all from .env, never hardcoded) ----------
@@ -48,6 +50,11 @@ const config = {
   taxRatePercent: optionalAmount("TAX_RATE_PERCENT"),
   // Password for the staff dashboard. If empty, the dashboard is turned off.
   staffPassword: process.env.STAFF_PASSWORD ?? "",
+  // Where confirmed orders are saved. On a host, point this at a persistent disk.
+  ordersFile: process.env.ORDERS_FILE || fileURLToPath(new URL("../data/orders.json", import.meta.url)),
+  // Set to "true" when running behind a hosting proxy (Render, Railway, Nginx),
+  // so rate limits use each visitor's real IP instead of the proxy's.
+  trustProxy: process.env.TRUST_PROXY === "true",
 };
 
 // Input limits, to keep costs and abuse low.
@@ -925,7 +932,7 @@ function confirmOrder(order: Order, input: Record<string, unknown>): ConfirmResu
 // confirmed orders are written. The file holds customer details, so do not
 // commit it with real orders in it.
 
-const ORDERS_FILE = new URL("../data/orders.json", import.meta.url);
+const ORDERS_FILE = config.ordersFile;
 
 // For example CB-20261128-7F3A9C21: date plus a random part, unique per order.
 function newOrderId(isoTime: string): string {
@@ -955,7 +962,8 @@ function readOrders(): Record<string, unknown>[] {
 
 function writeOrders(orders: unknown[]): void {
   // Write to a temporary file first, then swap it in, so a crash can't leave half a file.
-  const tmp = new URL("../data/orders.json.tmp", import.meta.url);
+  const tmp = `${ORDERS_FILE}.tmp`;
+  mkdirSync(dirname(ORDERS_FILE), { recursive: true });
   writeFileSync(tmp, JSON.stringify(orders, null, 2) + "\n");
   renameSync(tmp, ORDERS_FILE);
 }
@@ -1006,7 +1014,7 @@ async function handleStaff(req: IncomingMessage, res: ServerResponse, url: URL):
   }
   if (!isStaff(req)) {
     // Count failed attempts against the same per-visitor limit as the chat.
-    if (isRateLimited(req.socket.remoteAddress ?? "unknown")) sendJson(res, 429, { error: "Too many attempts. Please wait." });
+    if (isRateLimited(clientIp(req))) sendJson(res, 429, { error: "Too many attempts. Please wait." });
     else sendJson(res, 401, { error: "Wrong staff password." });
     return true;
   }
@@ -1094,6 +1102,17 @@ setInterval(() => {
 
 // ---------- HTTP helpers ----------
 
+// The visitor's IP for rate limiting. Behind a trusted proxy, the last
+// address in X-Forwarded-For is the one the proxy itself added.
+function clientIp(req: IncomingMessage): string {
+  const forwarded = req.headers["x-forwarded-for"];
+  if (config.trustProxy && typeof forwarded === "string") {
+    const last = forwarded.split(",").pop()?.trim();
+    if (last) return last;
+  }
+  return req.socket.remoteAddress ?? "unknown";
+}
+
 function sendJson(res: ServerResponse, status: number, data: object): void {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
   res.end(JSON.stringify(data));
@@ -1128,6 +1147,9 @@ const server = createServer(async (req, res) => {
   }
 
   const url = new URL(req.url ?? "/", "http://localhost");
+  // Health check for the hosting platform.
+  if (url.pathname === "/api/health") return sendJson(res, 200, { ok: true });
+
   if (await handleStaff(req, res, url)) return;
 
   const routes = ["/api/chat", "/api/order", "/api/order/summary", "/api/order/items", "/api/order/pickup", "/api/order/delivery", "/api/order/confirm"];
@@ -1137,7 +1159,7 @@ const server = createServer(async (req, res) => {
     return res.end();
   }
 
-  const ip = req.socket.remoteAddress ?? "unknown";
+  const ip = clientIp(req);
   if (isRateLimited(ip)) {
     return sendJson(res, 429, { error: "Too many messages. Please wait a moment and try again." });
   }

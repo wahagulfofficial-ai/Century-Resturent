@@ -191,7 +191,7 @@ On success, the status becomes `awaiting_restaurant` and the reply says "I'm sen
 
 ## Saved orders
 
-After a successful confirmation, the order is saved to `../data/orders.json` (a JSON array) with:
+After a successful confirmation, the order is saved to `ORDERS_FILE` (default `../data/orders.json`, a JSON array) with:
 
 - `orderId`: unique, for example `CB-20261128-7F3A9C21`.
 - `createdAt`: an ISO timestamp.
@@ -214,3 +214,7 @@ Statuses: `awaiting_restaurant`, `accepted`, `preparing`, `ready_for_pickup`, `o
 - API: `GET /api/staff/orders` and `PATCH /api/staff/orders` `{ orderId, status }`, with the header `Authorization: Bearer <STAFF_PASSWORD>`. A wrong password returns 401, and repeated failures are rate limited.
 - The password is kept only in the browser tab (sessionStorage). Customer text is always shown as plain text. The page is not cached, can't be framed and asks search engines not to index it.
 - Serve it over HTTPS only, because the password is sent with every request.
+
+## Health check
+
+`GET /api/health` returns `{ "ok": true }`. It's used by the hosting platform.

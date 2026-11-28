@@ -1,0 +1,38 @@
+# Render Blueprint for the CafeBot backend (the website stays on Vercel).
+# Nothing deploys until the owner creates the Blueprint in the Render dashboard.
+# Secrets marked sync: false are typed into the dashboard, never committed.
+services:
+  - type: web
+    name: cafebot-backend
+    runtime: docker
+    rootDir: cafebot
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # Persistent disks need a paid instance type.
+    plan: starter
+    region: frankfurt
+    # One instance only: sessions and rate limits live in memory, orders in one file.
+    numInstances: 1
+    healthCheckPath: /api/health
+    autoDeploy: false
+    disk:
+      name: cafebot-orders
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: AI_PROVIDER
+        sync: false
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_MODEL
+        sync: false
+      - key: ALLOWED_ORIGIN
+        sync: false
+      - key: STAFF_PASSWORD
+        sync: false
+      - key: DELIVERY_FEE
+        sync: false
+      - key: TAX_RATE_PERCENT
+        sync: false
+      - key: WHATSAPP_NUMBER
+        sync: false
