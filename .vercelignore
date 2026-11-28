@@ -1,0 +1,3 @@
+# The CafeBot backend is hosted separately, not on Vercel.
+cafebot/
+render.yaml
