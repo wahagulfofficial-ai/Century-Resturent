@@ -349,11 +349,70 @@ function addItem(order: Order, input: Record<string, unknown>): AddResult {
   return { ok: true, line };
 }
 
+// Changes one existing order line: { index, quantity?, option?, notes? }.
+// The item and option are checked against menu.json again and the price is
+// re-read from it. menu.json has no extras, so notes are the only customization.
+function updateItem(order: Order, input: Record<string, unknown>): { ok: true; line: OrderLine } | { ok: false; status: number; error: string } {
+  const index = input.index;
+  if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= order.items.length) {
+    return { ok: false, status: 404, error: "That item is not in your order." };
+  }
+  const line = order.items[index];
+  const item = menuItems.find((m) => m.id === line.itemId);
+  if (!item) return { ok: false, status: 409, error: `${line.name} is no longer on the menu.` };
+  if (!item.available) return { ok: false, status: 409, error: `${item.name} is not available right now.` };
+  if (input.quantity === undefined && input.option === undefined && input.notes === undefined) {
+    return { ok: false, status: 400, error: "Send quantity, option or notes to change." };
+  }
+
+  const quantity = input.quantity === undefined ? line.quantity : input.quantity;
+  if (typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
+    return { ok: false, status: 400, error: `quantity must be a whole number from 1 to ${MAX_QUANTITY}.` };
+  }
+
+  let option = item.options.find((o) => o.name === line.option);
+  if (input.option !== undefined) {
+    const wanted = String(input.option).trim().toLowerCase();
+    option = item.options.find((o) => o.name.toLowerCase() === wanted);
+    if (!option) {
+      const names = item.options.map((o) => o.name).join(", ");
+      return { ok: false, status: 400, error: `${item.name} does not come in "${input.option}". Choose one of: ${names}.` };
+    }
+  }
+  if (!option) return { ok: false, status: 409, error: `The option for ${item.name} has changed. Please choose again.` };
+
+  const notes = input.notes === undefined ? line.notes : input.notes;
+  if (typeof notes !== "string" || notes.length > 200) {
+    return { ok: false, status: 400, error: "notes must be text of at most 200 characters." };
+  }
+
+  // If the change makes this line the same as another one, combine them.
+  const twin = order.items.find((l, i) => i !== index && l.itemId === item.id && l.option === option.name && l.notes === notes.trim());
+  if (twin) {
+    if (twin.quantity + quantity > MAX_QUANTITY) {
+      return { ok: false, status: 400, error: `You can order at most ${MAX_QUANTITY} of one item.` };
+    }
+    twin.quantity += quantity;
+    twin.lineTotal = roundMoney(twin.unitPrice * twin.quantity);
+    order.items.splice(index, 1);
+    updateTotals(order);
+    return { ok: true, line: twin };
+  }
+
+  line.option = option.name;
+  line.unitPrice = option.price;
+  line.quantity = quantity;
+  line.notes = notes.trim();
+  line.lineTotal = roundMoney(option.price * quantity);
+  updateTotals(order);
+  return { ok: true, line };
+}
+
 // Short summary for the AI, so it can describe the order without doing maths.
 function orderSummary(order: Order): string {
   if (order.items.length === 0) return "## Current order (from the backend)\n\nThe order is empty.";
   const lines = order.items.map(
-    (l) => `- ${l.quantity} x ${l.name} (${l.option}) = ${currency} ${l.lineTotal.toFixed(2)}${l.notes ? ` [notes: ${l.notes}]` : ""}`,
+    (l, i) => `- #${i} ${l.quantity} x ${l.name} (${l.option}) = ${currency} ${l.lineTotal.toFixed(2)}${l.notes ? ` [notes: ${l.notes}]` : ""}`,
   );
   return [
     "## Current order (from the backend)",
@@ -422,7 +481,7 @@ const server = createServer(async (req, res) => {
   if (origin && config.allowedOrigin && origin === config.allowedOrigin) {
     res.setHeader("access-control-allow-origin", origin);
     res.setHeader("vary", "origin");
-    res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+    res.setHeader("access-control-allow-methods", "GET, POST, PATCH, OPTIONS");
     res.setHeader("access-control-allow-headers", "content-type");
   }
 
@@ -447,7 +506,8 @@ const server = createServer(async (req, res) => {
     return sendJson(res, 200, session);
   }
 
-  if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
+  const isUpdate = url.pathname === "/api/order/items" && req.method === "PATCH";
+  if (req.method !== "POST" && !isUpdate) return sendJson(res, 405, { error: "Use POST." });
 
   let body: unknown;
   try {
@@ -463,6 +523,12 @@ const server = createServer(async (req, res) => {
   if (url.pathname === "/api/order/items") {
     const session = getSession(fields.sessionId);
     if (!session) return sendJson(res, 503, { error: FRIENDLY_ERROR });
+    // PATCH changes an existing line: { sessionId, index, quantity?, option?, notes? }
+    if (isUpdate) {
+      const result = updateItem(session.order, fields);
+      if (result.ok) return sendJson(res, 200, { ...session, updated: result.line });
+      return sendJson(res, result.status, { sessionId: session.sessionId, error: result.error });
+    }
     const result = addItem(session.order, fields);
     if (result.ok) return sendJson(res, 200, { ...session, added: result.line });
     if ("needsOption" in result) {

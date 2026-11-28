@@ -33,7 +33,7 @@ No ordering tools, database or login yet.
 
 Each chat session has one order, kept in server memory. It is lost when the server restarts or after 2 hours idle. Prices always come from `../data/menu.json`. A price sent by the browser is ignored.
 
-The order tracks `items` (item, option, quantity, notes, price), `orderType`, `customer`, `promotion`, `totals`, `confirmation` and `status`. For now only adding items works. Status stays `draft`, the delivery fee stays `null` (not confirmed) and no promotion is applied. Only the restaurant can accept an order.
+The order tracks `items` (item, option, quantity, notes, price), `orderType`, `customer`, `promotion`, `totals`, `confirmation` and `status`. For now you can add and change items. Removing items and checkout come later. Status stays `draft`, the delivery fee stays `null` (not confirmed) and no promotion is applied. Only the restaurant can accept an order.
 
 `GET /api/order?sessionId=...` returns `{ sessionId, order }`. If the id is missing or unknown, it starts a new session.
 
@@ -61,3 +61,14 @@ Optional settings (defaults in brackets): `AI_API_BASE_URL`, `AI_MAX_TOKENS` [40
 The system prompt comes from `../prompts/system-prompt.md`. The menu comes from `../data/menu.json` and is added to the prompt as the only menu the bot may use, so it never invents dishes or prices. Items without a valid name and price are skipped. While `menu.json` has `"isSample": true`, the menu is used only in development. With `NODE_ENV=production` the bot gets no menu and sends customers to the restaurant instead. Restart the backend after editing either file.
 
  Restaurant facts without verified data stay empty, so the bot says it doesn't have that information.
+
+`PATCH /api/order/items` changes an existing line:
+
+```json
+{ "sessionId": "...", "index": 0, "quantity": 3, "option": "Small", "notes": "extra hot" }
+```
+
+- `index`: the line's position in `order.items`, starting at 0.
+- Send any of `quantity` (1 to 20), `option` (a size from `menu.json`) or `notes`. The price is read again from `menu.json`.
+- `menu.json` has no extras, so `notes` is the only customization for now.
+- If the change makes the line match another one, the two lines are combined.
