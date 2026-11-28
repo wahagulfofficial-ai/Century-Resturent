@@ -9,6 +9,7 @@ CafeBot is the planned chat assistant for Century Restaurant (Doha, Qatar). It w
 ```
 cafebot/
 ├── README.md          This file
+├── CLAUDE.md          Rules for Claude when working on CafeBot
 ├── .env.example       Template for environment variables (copy to .env)
 ├── prompts/           Instructions that tell the bot how to behave
 ├── data/              Verified restaurant facts the bot is allowed to use
