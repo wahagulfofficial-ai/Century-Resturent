@@ -14,6 +14,7 @@
   flex-direction: column;
   width: 100%;
   max-width: 420px;
+  height: min(640px, 100vh); /* fallback for older browsers */
   height: min(640px, 100dvh);
   margin: 0 auto;
   background: var(--cb-cream);
@@ -28,6 +29,7 @@
 @media (max-width: 480px) {
   .cb-chat {
     max-width: none;
+    height: 100vh; /* fallback for older browsers */
     height: 100dvh;
     border-radius: 0;
   }
@@ -70,6 +72,7 @@
 .cb-messages {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain; /* scrolling the chat doesn't scroll the page */
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -92,7 +95,7 @@
   border-radius: 16px;
   font-size: 14px;
   line-height: 1.45;
-  word-wrap: break-word;
+  overflow-wrap: anywhere; /* long links or words never overflow */
   animation: cb-in 0.2s ease-out;
 }
 .cb-bubble p {
@@ -119,6 +122,10 @@
   text-align: end;
   opacity: 0.7;
 }
+/* Brighter time on red bubbles so it stays readable */
+.cb-bubble--customer .cb-time {
+  opacity: 0.9;
+}
 
 /* Typing dots */
 .cb-typing {
@@ -126,15 +133,15 @@
   gap: 4px;
   padding: 12px 14px;
 }
-.cb-typing span {
+.cb-typing span[aria-hidden] {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--cb-muted);
   animation: cb-dot 1s infinite ease-in-out;
 }
-.cb-typing span:nth-child(2) { animation-delay: 0.15s; }
-.cb-typing span:nth-child(3) { animation-delay: 0.3s; }
+.cb-typing span:nth-child(3) { animation-delay: 0.15s; }
+.cb-typing span:nth-child(4) { animation-delay: 0.3s; }
 
 .cb-input {
   display: flex;
@@ -158,6 +165,7 @@
 }
 .cb-input input:focus {
   border-color: var(--cb-red);
+  box-shadow: 0 0 0 3px rgba(179, 18, 30, 0.15); /* clear focus ring */
 }
 
 .cb-input button {
@@ -204,5 +212,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cb-bubble, .cb-typing span { animation: none; }
+  .cb-bubble, .cb-typing span[aria-hidden] { animation: none; }
 }

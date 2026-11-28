@@ -1,7 +1,7 @@
 "use client";
 
 // CafeBot chat window (UI only). Uses mock messages; nothing is sent anywhere.
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import { ChatMessage, initialMessages, MOCK_REPLY } from "./mockMessages";
 import "./cafebot-chat.css";
 
@@ -15,12 +15,16 @@ export default function CafeBotChat() {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [draft, setDraft] = useState("");
   const [typing, setTyping] = useState(false);
-  const endRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const inputId = useId(); // unique id, safe if the chat appears twice on a page
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Keep the newest message in view.
+  // Keep the newest message in view. Scroll only the chat area,
+  // never the whole page (scrollIntoView would jump the page to the chat).
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const list = listRef.current;
+    if (list) list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
   }, [messages, typing]);
 
   // Clear the pending mock reply if the component unmounts.
@@ -39,6 +43,9 @@ export default function CafeBotChat() {
     ]);
     setDraft("");
     setTyping(true);
+    // Keep the cursor in the box so the customer can keep typing
+    // (and the phone keyboard stays open).
+    inputRef.current?.focus();
 
     // Simulate a short bot delay, then add the fixed mock reply.
     timer.current = setTimeout(() => {
@@ -60,7 +67,7 @@ export default function CafeBotChat() {
         </div>
       </header>
 
-      <div className="cb-messages" role="log" aria-live="polite">
+      <div className="cb-messages" ref={listRef} role="log" aria-live="polite">
         {messages.map((m) => (
           <div key={m.id} className={`cb-row cb-row--${m.role}`}>
             <div className={`cb-bubble cb-bubble--${m.role}`}>
@@ -71,18 +78,19 @@ export default function CafeBotChat() {
         ))}
         {typing && (
           <div className="cb-row cb-row--bot">
-            <div className="cb-bubble cb-bubble--bot cb-typing" aria-label="CafeBot is typing">
-              <span /><span /><span />
+            <div className="cb-bubble cb-bubble--bot cb-typing">
+              <span className="cb-sr-only">CafeBot is typing</span>
+              <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />
             </div>
           </div>
         )}
-        <div ref={endRef} />
       </div>
 
       <form className="cb-input" onSubmit={handleSend}>
-        <label htmlFor="cb-text" className="cb-sr-only">Type your message</label>
+        <label htmlFor={inputId} className="cb-sr-only">Type your message</label>
         <input
-          id="cb-text"
+          id={inputId}
+          ref={inputRef}
           type="text"
           value={draft}
           maxLength={MAX_LENGTH}
