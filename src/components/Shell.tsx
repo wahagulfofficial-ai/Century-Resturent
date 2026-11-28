@@ -2,6 +2,7 @@
 
 import type { Locale } from "@/data/sample-menu";
 import { CartProvider } from "@/lib/cart";
+import { CafeBot } from "./CafeBot";
 import { CartDrawer } from "./CartDrawer";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
@@ -21,6 +22,7 @@ export function Shell({ locale, path, children }: { locale: Locale; path: string
       <Footer locale={locale} />
       <CartDrawer locale={locale} />
       {path !== "/checkout" && <MobileCartBar locale={locale} />}
+      <CafeBot locale={locale} cartBar={path !== "/checkout"} />
     </CartProvider>
   );
 }
