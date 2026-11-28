@@ -9,3 +9,7 @@ out/
 preview/dist/
 *.tsbuildinfo
 next-env.d.ts
+
+# CafeBot saved orders contain customer data
+cafebot/data/orders.json
+cafebot/data/orders.json.tmp

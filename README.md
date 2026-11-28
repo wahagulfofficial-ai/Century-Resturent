@@ -49,3 +49,7 @@ src/lib/i18n.ts            English and Arabic strings, price formatting in QAR
 src/lib/cart.tsx           Client cart (ids and quantities only; the server will re-price)
 preview/, scripts/         Single-file preview build
 ```
+
+## CafeBot (chat assistant)
+
+The CafeBot chat backend lives in `cafebot/` and runs as its own Node.js server, separate from the Next.js site. Setup, settings and deployment steps are in [`cafebot/README.md`](cafebot/README.md). Its secrets go in `cafebot/.env` (git-ignored, template in `cafebot/.env.example`).

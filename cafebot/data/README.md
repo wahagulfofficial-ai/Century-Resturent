@@ -7,7 +7,7 @@ Planned files:
 - `menu.json` – menu items, categories and prices in QAR. **Currently SAMPLE data** (`"isSample": true`), not the real Century menu.
 - `restaurant.json` – address, opening hours, phone and WhatsApp.
 - `promotions.json` – offers and their rules. **Currently SAMPLE data.**
-- `orders.json` – temporary order storage for development only (starts as an empty array).
+- `orders.json` – confirmed orders saved by the backend during development. Created automatically and ignored by Git.
 - `faq.md` – common customer questions and answers.
 
 Only add information confirmed by the restaurant. Do not invent anything.
@@ -22,4 +22,4 @@ Each promotion has: `id`, `name`, `rule` (plain-language description), `benefit`
 
 ## orders.json
 
-A plain JSON array the backend will append orders to during development. No database is used yet. Orders contain customer names, phones and addresses, so do not commit real customer orders to Git: reset the file to `[]` before committing.
+A plain JSON array the backend appends confirmed orders to. No database is used yet. The file is created on the first confirmed order and is listed in `.gitignore`, because orders contain customer names, phones and addresses. Never commit it.

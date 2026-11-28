@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+data/orders.json
+data/orders.json.tmp
+**/node_modules
+frontend/
