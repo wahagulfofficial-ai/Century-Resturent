@@ -8,7 +8,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 
 // ---------- Settings (all from .env, never hardcoded) ----------
 
@@ -46,6 +46,8 @@ const config = {
   // Order charges. Leave empty until the restaurant confirms the real values.
   deliveryFee: optionalAmount("DELIVERY_FEE"),
   taxRatePercent: optionalAmount("TAX_RATE_PERCENT"),
+  // Password for the staff dashboard. If empty, the dashboard is turned off.
+  staffPassword: process.env.STAFF_PASSWORD ?? "",
 };
 
 // Input limits, to keep costs and abuse low.
@@ -934,20 +936,113 @@ function saveOrder(record: { orderId: string; status: string; customerConfirmed:
   if (!record.customerConfirmed || record.status !== "awaiting_restaurant") {
     throw new Error("Refusing to save an order that is not confirmed.");
   }
-  let orders: unknown[] = [];
+  const orders = readOrders();
+  orders.push(record);
+  writeOrders(orders);
+}
+
+function readOrders(): Record<string, unknown>[] {
   try {
     const parsed: unknown = JSON.parse(readFileSync(ORDERS_FILE, "utf8"));
     if (!Array.isArray(parsed)) throw new Error("data/orders.json must contain a JSON array.");
-    orders = parsed;
+    return parsed;
   } catch (err) {
     // A missing file starts empty; a broken file is never overwritten.
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw err;
   }
-  orders.push(record);
+}
+
+function writeOrders(orders: unknown[]): void {
   // Write to a temporary file first, then swap it in, so a crash can't leave half a file.
   const tmp = new URL("../data/orders.json.tmp", import.meta.url);
   writeFileSync(tmp, JSON.stringify(orders, null, 2) + "\n");
   renameSync(tmp, ORDERS_FILE);
+}
+
+// ---------- Staff dashboard ----------
+//
+// GET /staff shows the dashboard page. Its API needs the STAFF_PASSWORD from
+// .env, sent as "Authorization: Bearer <password>". Customer data is only
+// ever returned to staff.
+
+// Order states staff can choose. Only staff move an order past "awaiting_restaurant".
+const STAFF_STATUSES = [
+  "awaiting_restaurant",
+  "accepted",
+  "preparing",
+  "ready_for_pickup",
+  "out_for_delivery",
+  "completed",
+  "cancelled",
+];
+
+const staffPage = readFileSync(new URL("./staff.html", import.meta.url), "utf8");
+
+function isStaff(req: IncomingMessage): boolean {
+  const given = Buffer.from((req.headers.authorization ?? "").replace(/^Bearer /, ""));
+  const expected = Buffer.from(config.staffPassword);
+  return expected.length > 0 && given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+// Handles /staff and /api/staff/orders. Returns false for any other path.
+async function handleStaff(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
+  if (url.pathname === "/staff") {
+    res.writeHead(200, {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "x-frame-options": "DENY",
+      "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'",
+    });
+    res.end(staffPage);
+    return true;
+  }
+  if (url.pathname !== "/api/staff/orders") return false;
+
+  res.setHeader("cache-control", "no-store");
+  if (!config.staffPassword) {
+    sendJson(res, 503, { error: "The staff dashboard is turned off. Set STAFF_PASSWORD in .env." });
+    return true;
+  }
+  if (!isStaff(req)) {
+    // Count failed attempts against the same per-visitor limit as the chat.
+    if (isRateLimited(req.socket.remoteAddress ?? "unknown")) sendJson(res, 429, { error: "Too many attempts. Please wait." });
+    else sendJson(res, 401, { error: "Wrong staff password." });
+    return true;
+  }
+
+  try {
+    // GET: all saved orders, newest first.
+    if (req.method === "GET") {
+      sendJson(res, 200, { orders: readOrders().reverse(), statuses: STAFF_STATUSES });
+      return true;
+    }
+    // PATCH { orderId, status }: change an order's status.
+    if (req.method === "PATCH") {
+      const body: unknown = JSON.parse(await readBody(req));
+      const { orderId, status } = (body ?? {}) as { orderId?: unknown; status?: unknown };
+      if (typeof status !== "string" || !STAFF_STATUSES.includes(status)) {
+        sendJson(res, 400, { error: `status must be one of: ${STAFF_STATUSES.join(", ")}.` });
+        return true;
+      }
+      const orders = readOrders();
+      const order = orders.find((o) => o.orderId === orderId);
+      if (!order) {
+        sendJson(res, 404, { error: "Order not found." });
+        return true;
+      }
+      order.status = status;
+      order.updatedAt = new Date().toISOString();
+      writeOrders(orders);
+      sendJson(res, 200, { order });
+      return true;
+    }
+    sendJson(res, 405, { error: "Use GET or PATCH." });
+  } catch (err) {
+    console.error("Staff request failed:", err instanceof Error ? err.message : err);
+    sendJson(res, 500, { error: "Could not read or update orders.json." });
+  }
+  return true;
 }
 
 // The same summary, given to the AI with every chat message of the session.
@@ -1033,6 +1128,8 @@ const server = createServer(async (req, res) => {
   }
 
   const url = new URL(req.url ?? "/", "http://localhost");
+  if (await handleStaff(req, res, url)) return;
+
   const routes = ["/api/chat", "/api/order", "/api/order/summary", "/api/order/items", "/api/order/pickup", "/api/order/delivery", "/api/order/confirm"];
   if (!routes.includes(url.pathname)) return sendJson(res, 404, { error: "Not found." });
   if (req.method === "OPTIONS") {

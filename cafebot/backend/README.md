@@ -56,7 +56,7 @@ Needs Node.js 22.18 or newer. No packages to install.
 2. `npm start` (in this folder).
 3. Test: `curl -X POST http://localhost:3001/api/chat -H "content-type: application/json" -d '{"message":"Hi"}'`
 
-Optional settings (defaults in brackets): `AI_API_BASE_URL`, `AI_MAX_TOKENS` [400], `AI_TEMPERATURE` (OpenAI only; current Claude models reject it), `AI_HISTORY_LIMIT` [6], `AI_TIMEOUT_MS` [20000], `RATE_LIMIT_MAX_REQUESTS` [20], `RATE_LIMIT_WINDOW_SECONDS` [60], `ALLOWED_ORIGIN` (website allowed to call the API from a browser), `WHATSAPP_NUMBER`, `DELIVERY_FEE`, `TAX_RATE_PERCENT` (see Totals).
+Optional settings (defaults in brackets): `AI_API_BASE_URL`, `AI_MAX_TOKENS` [400], `AI_TEMPERATURE` (OpenAI only; current Claude models reject it), `AI_HISTORY_LIMIT` [6], `AI_TIMEOUT_MS` [20000], `RATE_LIMIT_MAX_REQUESTS` [20], `RATE_LIMIT_WINDOW_SECONDS` [60], `ALLOWED_ORIGIN` (website allowed to call the API from a browser), `WHATSAPP_NUMBER`, `DELIVERY_FEE`, `TAX_RATE_PERCENT` (see Totals), `STAFF_PASSWORD` (see Staff dashboard).
 
 The system prompt comes from `../prompts/system-prompt.md`. The menu comes from `../data/menu.json` and is added to the prompt as the only menu the bot may use, so it never invents dishes or prices. Items without a valid name and price are skipped. While `menu.json` has `"isSample": true`, the menu is used only in development. With `NODE_ENV=production` the bot gets no menu and sends customers to the restaurant instead. Restart the backend after editing either file.
 
@@ -203,3 +203,14 @@ Only confirmed orders are saved, and drafts are never written. The order is save
 Notes:
 - This is development storage, not a database. The file holds customer names, phones and addresses, so never commit it with real orders in it. Keep the committed version as `[]`.
 - It works only on a server with a normal, writable disk (one Node process). On serverless hosting like Vercel, the file system is read-only or temporary, so orders would be lost. Use a database there.
+
+## Staff dashboard
+
+Open `http://localhost:3001/staff` and sign in with `STAFF_PASSWORD` from `../.env`. It lists the orders saved in `orders.json`, newest first: order ID, time, items with notes, pickup or delivery details, promotion, total and status. Staff can change the status with the dropdown and **Update status**.
+
+Statuses: `awaiting_restaurant`, `accepted`, `preparing`, `ready_for_pickup`, `out_for_delivery`, `completed`, `cancelled`.
+
+- If `STAFF_PASSWORD` is empty, the dashboard API is turned off (503). Use a long, unique password.
+- API: `GET /api/staff/orders` and `PATCH /api/staff/orders` `{ orderId, status }`, with the header `Authorization: Bearer <STAFF_PASSWORD>`. A wrong password returns 401, and repeated failures are rate limited.
+- The password is kept only in the browser tab (sessionStorage). Customer text is always shown as plain text. The page is not cached, can't be framed and asks search engines not to index it.
+- Serve it over HTTPS only, because the password is sent with every request.
