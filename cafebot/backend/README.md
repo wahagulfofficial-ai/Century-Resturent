@@ -37,4 +37,6 @@ Needs Node.js 22.18 or newer. No packages to install.
 
 Optional settings (defaults in brackets): `AI_API_BASE_URL`, `AI_MAX_TOKENS` [400], `AI_TEMPERATURE` (OpenAI only; current Claude models reject it), `AI_HISTORY_LIMIT` [6], `AI_TIMEOUT_MS` [20000], `RATE_LIMIT_MAX_REQUESTS` [20], `RATE_LIMIT_WINDOW_SECONDS` [60], `ALLOWED_ORIGIN` (website allowed to call the API from a browser), `WHATSAPP_NUMBER`.
 
-The system prompt comes from `../prompts/system-prompt.md`. Restaurant facts without verified data stay empty, so the bot says it doesn't have that information.
+The system prompt comes from `../prompts/system-prompt.md`. The menu comes from `../data/menu.json` and is added to the prompt as the only menu the bot may use, so it never invents dishes or prices. Items without a valid name and price are skipped. While `menu.json` has `"isSample": true`, the menu is used only in development. With `NODE_ENV=production` the bot gets no menu and sends customers to the restaurant instead. Restart the backend after editing either file.
+
+ Restaurant facts without verified data stay empty, so the bot says it doesn't have that information.

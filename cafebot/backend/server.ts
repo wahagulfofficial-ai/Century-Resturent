@@ -48,10 +48,73 @@ const FRIENDLY_ERROR =
 function loadSystemPrompt(): string {
   const raw = readFileSync(new URL("../prompts/system-prompt.md", import.meta.url), "utf8");
   const values: Record<string, string> = { WHATSAPP_NUMBER: config.whatsappNumber };
-  return raw
+  const prompt = raw
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/\{\{([A-Z_]+)\}\}/g, (_, key: string) => values[key] ?? "")
     .trim();
+  return `${prompt}\n\n${loadMenu()}`;
+}
+
+// ---------- Menu (from data/menu.json) ----------
+
+type MenuItem = {
+  name: string;
+  category: string;
+  description?: string;
+  options: { name: string; price: number }[];
+  allergens?: string[];
+  available: boolean;
+};
+
+const NO_MENU =
+  "## Menu\n\nNo menu is available right now. Do not name any dishes or prices. Tell the customer to contact the restaurant for the menu.";
+
+// Turns menu.json into a short list the model must stick to. This is the
+// bot's only menu source: if the file is missing or broken, the bot is told
+// it has no menu instead of guessing one.
+function loadMenu(): string {
+  let menu: { isSample?: boolean; currency?: string; items?: MenuItem[] };
+  try {
+    menu = JSON.parse(readFileSync(new URL("../data/menu.json", import.meta.url), "utf8"));
+  } catch (err) {
+    console.error("Could not read data/menu.json:", err instanceof Error ? err.message : err);
+    return NO_MENU;
+  }
+
+  // Safety net: sample data must never be shown to real customers.
+  if (menu.isSample) {
+    if (process.env.NODE_ENV === "production") {
+      console.error("data/menu.json is SAMPLE data, so it is not used in production.");
+      return NO_MENU;
+    }
+    console.warn("Warning: data/menu.json is SAMPLE data. Replace it with the verified menu before going live.");
+  }
+
+  // Skip any item without a name or a valid price, so a typo never becomes a made-up price.
+  const items = (Array.isArray(menu.items) ? menu.items : []).filter(
+    (item) =>
+      typeof item?.name === "string" &&
+      Array.isArray(item.options) &&
+      item.options.length > 0 &&
+      item.options.every((o) => typeof o?.name === "string" && typeof o.price === "number"),
+  );
+  if (items.length === 0) return NO_MENU;
+
+  const currency = menu.currency || "QAR";
+  const lines = items.map((item) => {
+    const prices = item.options.map((o) => `${o.name} ${currency} ${o.price.toFixed(2)}`).join(", ");
+    const allergens = item.allergens?.length ? ` Allergens: ${item.allergens.join(", ")}.` : "";
+    const status = item.available ? "" : " [NOT AVAILABLE TODAY]";
+    return `- ${item.name} (${item.category}): ${prices}.${status} ${item.description ?? ""}${allergens}`.trim();
+  });
+
+  return [
+    "## Menu (the only menu you may use)",
+    "",
+    "These are the only dishes and prices. Never mention any dish, size, extra or price that is not listed here. If a customer asks for something not on this list, say it is not on the menu.",
+    "",
+    ...lines,
+  ].join("\n");
 }
 
 const systemPrompt = loadSystemPrompt();
