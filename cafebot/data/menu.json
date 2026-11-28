@@ -1,0 +1,298 @@
+{
+  "_note": "SAMPLE DATA ONLY. These items and prices are invented for development and testing. This is NOT Century Restaurant's verified menu. Replace with confirmed items before going live.",
+  "isSample": true,
+  "currency": "QAR",
+  "lastUpdated": null,
+  "categories": [
+    "Hot Drinks",
+    "Cold Drinks",
+    "Breakfast",
+    "Sandwiches",
+    "Snacks",
+    "Desserts"
+  ],
+  "items": [
+    {
+      "id": "bev-001",
+      "name": "Karak Tea",
+      "category": "Hot Drinks",
+      "description": "Strong black tea simmered with milk, cardamom and sugar.",
+      "options": [
+        {
+          "name": "Small",
+          "price": 3.0
+        },
+        {
+          "name": "Large",
+          "price": 5.0
+        }
+      ],
+      "allergens": [
+        "milk"
+      ],
+      "dietary": [
+        "vegetarian"
+      ],
+      "available": true
+    },
+    {
+      "id": "bev-002",
+      "name": "Cappuccino",
+      "category": "Hot Drinks",
+      "description": "Espresso with steamed milk and a thick layer of foam.",
+      "options": [
+        {
+          "name": "Regular",
+          "price": 12.0
+        },
+        {
+          "name": "Large",
+          "price": 15.0
+        }
+      ],
+      "allergens": [
+        "milk"
+      ],
+      "dietary": [
+        "vegetarian"
+      ],
+      "available": true
+    },
+    {
+      "id": "bev-003",
+      "name": "Arabic Coffee",
+      "category": "Hot Drinks",
+      "description": "Light-roast coffee with cardamom, served with dates.",
+      "options": [
+        {
+          "name": "Cup",
+          "price": 6.0
+        },
+        {
+          "name": "Dallah (serves 4)",
+          "price": 20.0
+        }
+      ],
+      "allergens": [],
+      "dietary": [
+        "vegan",
+        "gluten-free"
+      ],
+      "available": true
+    },
+    {
+      "id": "bev-004",
+      "name": "Fresh Orange Juice",
+      "category": "Cold Drinks",
+      "description": "Freshly squeezed oranges, no added sugar.",
+      "options": [
+        {
+          "name": "Regular",
+          "price": 10.0
+        },
+        {
+          "name": "Large",
+          "price": 14.0
+        }
+      ],
+      "allergens": [],
+      "dietary": [
+        "vegan",
+        "gluten-free"
+      ],
+      "available": true
+    },
+    {
+      "id": "bev-005",
+      "name": "Mango Lassi",
+      "category": "Cold Drinks",
+      "description": "Chilled yoghurt drink blended with ripe mango.",
+      "options": [
+        {
+          "name": "Regular",
+          "price": 12.0
+        }
+      ],
+      "allergens": [
+        "milk"
+      ],
+      "dietary": [
+        "vegetarian",
+        "gluten-free"
+      ],
+      "available": true
+    },
+    {
+      "id": "bev-006",
+      "name": "Iced Latte",
+      "category": "Cold Drinks",
+      "description": "Espresso poured over ice and cold milk.",
+      "options": [
+        {
+          "name": "Regular",
+          "price": 14.0
+        },
+        {
+          "name": "Large",
+          "price": 17.0
+        }
+      ],
+      "allergens": [
+        "milk"
+      ],
+      "dietary": [
+        "vegetarian",
+        "gluten-free"
+      ],
+      "available": false
+    },
+    {
+      "id": "brk-001",
+      "name": "Masala Omelette",
+      "category": "Breakfast",
+      "description": "Three-egg omelette with onion, tomato, green chilli and coriander, served with toast.",
+      "options": [
+        {
+          "name": "Regular",
+          "price": 14.0
+        }
+      ],
+      "allergens": [
+        "eggs",
+        "gluten"
+      ],
+      "dietary": [
+        "vegetarian"
+      ],
+      "available": true
+    },
+    {
+      "id": "brk-002",
+      "name": "Shakshuka",
+      "category": "Breakfast",
+      "description": "Eggs poached in a spiced tomato and pepper sauce, served with bread.",
+      "options": [
+        {
+          "name": "Regular",
+          "price": 18.0
+        }
+      ],
+      "allergens": [
+        "eggs",
+        "gluten"
+      ],
+      "dietary": [
+        "vegetarian"
+      ],
+      "available": true
+    },
+    {
+      "id": "snk-001",
+      "name": "Chicken Club Sandwich",
+      "category": "Sandwiches",
+      "description": "Grilled chicken, egg, lettuce, tomato and mayonnaise on toasted bread, with fries.",
+      "options": [
+        {
+          "name": "Regular",
+          "price": 22.0
+        }
+      ],
+      "allergens": [
+        "gluten",
+        "eggs"
+      ],
+      "dietary": [],
+      "available": true
+    },
+    {
+      "id": "snk-002",
+      "name": "Falafel Wrap",
+      "category": "Sandwiches",
+      "description": "Crispy falafel with tahini, pickles and salad in Arabic bread.",
+      "options": [
+        {
+          "name": "Regular",
+          "price": 12.0
+        }
+      ],
+      "allergens": [
+        "gluten",
+        "sesame"
+      ],
+      "dietary": [
+        "vegan"
+      ],
+      "available": true
+    },
+    {
+      "id": "snk-003",
+      "name": "Vegetable Samosa",
+      "category": "Snacks",
+      "description": "Pastry filled with spiced potatoes and peas. Served with mint chutney.",
+      "options": [
+        {
+          "name": "2 pieces",
+          "price": 6.0
+        },
+        {
+          "name": "4 pieces",
+          "price": 11.0
+        }
+      ],
+      "allergens": [
+        "gluten"
+      ],
+      "dietary": [
+        "vegan"
+      ],
+      "available": true
+    },
+    {
+      "id": "des-001",
+      "name": "Chocolate Brownie",
+      "category": "Desserts",
+      "description": "Rich chocolate brownie with walnuts.",
+      "options": [
+        {
+          "name": "Slice",
+          "price": 12.0
+        },
+        {
+          "name": "With ice cream",
+          "price": 17.0
+        }
+      ],
+      "allergens": [
+        "gluten",
+        "eggs",
+        "milk",
+        "tree nuts"
+      ],
+      "dietary": [
+        "vegetarian"
+      ],
+      "available": true
+    },
+    {
+      "id": "des-002",
+      "name": "Kunafa",
+      "category": "Desserts",
+      "description": "Warm shredded pastry with sweet cheese, syrup and pistachio.",
+      "options": [
+        {
+          "name": "Regular",
+          "price": 16.0
+        }
+      ],
+      "allergens": [
+        "gluten",
+        "milk",
+        "tree nuts"
+      ],
+      "dietary": [
+        "vegetarian"
+      ],
+      "available": true
+    }
+  ]
+}
