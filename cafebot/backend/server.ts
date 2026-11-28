@@ -760,6 +760,58 @@ function orderSummaryText(order: Order): string {
   ].join("\n");
 }
 
+// Complete structured summary shown before checkout. Every amount comes
+// from updateTotals, and each line is checked against menu.json again, so a
+// dish that became unavailable or changed price is flagged, never hidden.
+function checkoutSummary(order: Order) {
+  updateTotals(order); // recalculate so the summary is always current
+  const issues: string[] = [];
+  for (const line of order.items) {
+    const item = menuItems.find((m) => m.id === line.itemId);
+    const option = item?.options.find((o) => o.name === line.option);
+    if (!item || !option) issues.push(`${line.name} (${line.option}) is no longer on the menu.`);
+    else if (!item.available) issues.push(`${line.name} is not available right now.`);
+    else if (option.price !== line.unitPrice) issues.push(`The price of ${line.name} (${line.option}) has changed.`);
+  }
+
+  const c = order.customer;
+  const { missing, question } = missingInfo(order);
+  return {
+    readyForCheckout: missing.length === 0 && issues.length === 0,
+    missing,
+    question,
+    issues,
+    items: order.items.map(({ itemId, name, option, quantity, unitPrice, lineTotal, notes }) => ({
+      itemId,
+      name,
+      option,
+      quantity,
+      unitPrice,
+      lineTotal,
+      notes: notes || null,
+    })),
+    fulfillment:
+      order.orderType === "delivery"
+        ? {
+            type: "delivery" as const,
+            name: c.name,
+            phone: c.phone,
+            address: c.address,
+            unit: c.unit,
+            deliveryInstructions: c.deliveryInstructions,
+            addressConfirmed: c.addressConfirmed,
+          }
+        : order.orderType === "takeaway"
+          ? { type: "pickup" as const, name: c.name, pickupTime: c.pickupTime }
+          : null,
+    promotion: order.promotion ? { ...order.promotion, discount: order.totals.discount } : null,
+    totals: order.totals,
+    // false while a delivery order has no configured delivery fee
+    totalIsFinal: !(order.orderType === "delivery" && order.totals.deliveryFee === null),
+    text: orderSummaryText(order),
+  };
+}
+
 // The same summary, given to the AI with every chat message of the session.
 function orderSummary(order: Order): string {
   const { missing, question } = missingInfo(order);
@@ -775,7 +827,7 @@ function orderSummary(order: Order): string {
         (missing.includes("addressConfirmation")
           ? " Repeat the full address exactly as written above. Treat it as confirmed only after a clear yes; if the customer corrects anything, use their correction."
           : "")
-      : "Nothing else is needed before checkout. Do not ask again for details already given.",
+      : "Nothing else is needed before checkout. Do not ask again for details already given. Before checkout, show the customer this complete summary and ask them to confirm it.",
   ].join("\n");
 }
 
@@ -841,7 +893,7 @@ const server = createServer(async (req, res) => {
   }
 
   const url = new URL(req.url ?? "/", "http://localhost");
-  const routes = ["/api/chat", "/api/order", "/api/order/items", "/api/order/pickup", "/api/order/delivery"];
+  const routes = ["/api/chat", "/api/order", "/api/order/summary", "/api/order/items", "/api/order/pickup", "/api/order/delivery"];
   if (!routes.includes(url.pathname)) return sendJson(res, 404, { error: "Not found." });
   if (req.method === "OPTIONS") {
     res.writeHead(204);
@@ -851,6 +903,14 @@ const server = createServer(async (req, res) => {
   const ip = req.socket.remoteAddress ?? "unknown";
   if (isRateLimited(ip)) {
     return sendJson(res, 429, { error: "Too many messages. Please wait a moment and try again." });
+  }
+
+  // GET /api/order/summary?sessionId=... returns the structured pre-checkout summary.
+  if (url.pathname === "/api/order/summary") {
+    if (req.method !== "GET") return sendJson(res, 405, { error: "Use GET." });
+    const session = getSession(url.searchParams.get("sessionId"));
+    if (!session) return sendJson(res, 503, { error: FRIENDLY_ERROR });
+    return sendJson(res, 200, { sessionId: session.sessionId, ...checkoutSummary(session.order) });
   }
 
   // GET /api/order?sessionId=... shows the current order.

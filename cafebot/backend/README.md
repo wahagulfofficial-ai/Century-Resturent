@@ -158,3 +158,17 @@ Two optional settings in `../.env`. Leave them empty until the restaurant confir
 - `TAX_RATE_PERCENT`: for example `5`. If empty, no tax is added and no tax line is shown.
 
 Invalid or negative values are ignored, and an error is logged. Add both settings to `.env.example` once PR #6 is merged, to avoid a merge conflict.
+
+## Pre-checkout summary
+
+`GET /api/order/summary?sessionId=...` returns the complete structured summary to show before checkout:
+
+- `readyForCheckout`: true only when nothing is missing and every item still matches `menu.json`.
+- `missing` and `question`: the same as above. `issues`: items that are no longer on the menu, unavailable or changed in price.
+- `items`: name, option, quantity, unitPrice, lineTotal and notes (customizations).
+- `fulfillment`: for pickup, the name and pickup time. For delivery, the name, phone, address, unit, instructions and `addressConfirmed`. It is `null` before an order type is chosen.
+- `promotion`: the applied promotion and its discount, or `null`.
+- `totals`: subtotal, discount, tax, delivery fee and total, from the deterministic calculation. `totalIsFinal` is false while the delivery fee isn't configured.
+- `text`: the same summary as readable text, for the chat.
+
+When nothing is missing, the AI is told to show this summary and ask the customer to confirm it before checkout.
