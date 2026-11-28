@@ -1,0 +1,74 @@
+{
+  "_note": "SAMPLE DATA ONLY. These promotions are invented for development and testing. They are NOT real Century Restaurant offers. CafeBot must only mention promotions where active is true.",
+  "isSample": true,
+  "currency": "QAR",
+  "promotions": [
+    {
+      "id": "promo-001",
+      "name": "Breakfast Combo",
+      "rule": "Order any Breakfast item together with a Karak Tea.",
+      "benefit": {
+        "type": "fixed_price",
+        "value": 15.0,
+        "description": "Breakfast item + Small Karak Tea for QAR 15.00"
+      },
+      "eligibility": {
+        "categories": [
+          "Breakfast"
+        ],
+        "itemIds": [
+          "bev-001"
+        ],
+        "orderTypes": [
+          "delivery",
+          "takeaway"
+        ],
+        "timeWindow": "Breakfast hours only",
+        "minOrderValue": null
+      },
+      "active": true
+    },
+    {
+      "id": "promo-002",
+      "name": "10% Off Orders Over QAR 50",
+      "rule": "Get 10% off the food subtotal when it is QAR 50.00 or more.",
+      "benefit": {
+        "type": "percent_off",
+        "value": 10,
+        "description": "10% off the subtotal (delivery fee not included)"
+      },
+      "eligibility": {
+        "categories": [],
+        "itemIds": [],
+        "orderTypes": [
+          "delivery",
+          "takeaway"
+        ],
+        "timeWindow": null,
+        "minOrderValue": 50.0
+      },
+      "active": true
+    },
+    {
+      "id": "promo-003",
+      "name": "Free Dessert on Weekends",
+      "rule": "Get one free Chocolate Brownie slice with any order on Friday or Saturday.",
+      "benefit": {
+        "type": "free_item",
+        "value": "des-001",
+        "description": "1 free Chocolate Brownie (Slice)"
+      },
+      "eligibility": {
+        "categories": [],
+        "itemIds": [],
+        "orderTypes": [
+          "delivery",
+          "takeaway"
+        ],
+        "timeWindow": "Friday and Saturday",
+        "minOrderValue": 30.0
+      },
+      "active": false
+    }
+  ]
+}
