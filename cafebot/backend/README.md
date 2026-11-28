@@ -131,3 +131,11 @@ Active promotions from `../data/promotions.json` go into the system prompt (`{{A
 - Optional: `unit` (apartment or unit number, up to 50 characters) and `deliveryInstructions` (up to 200 characters). Send `null` or `""` to clear them.
 - The delivery fee stays `null` (not confirmed), and promotions are re-checked. Switching between pickup and delivery clears the other type's fields (pickup time, or address, unit and instructions).
 - As with pickup, the reply has `missing` and one `question`, asked in this order: name and mobile number, then the full address. The address question also asks for the apartment or unit number and delivery instructions, without assuming there are any.
+
+### Address confirmation
+
+Before checkout, the full delivery address (address, unit and instructions) is read back, and the customer must confirm it or correct it.
+
+- After the address is given, `missing` is `["addressConfirmation"]`, and `question` repeats the address: "Please check your delivery address: Building 12, Street 340, Al Sadd, unit 4B, instructions: "Call on arrival". Is this correct, or would you like to change anything?"
+- After the customer clearly says yes, send `{ "sessionId": "...", "addressConfirmed": true }`. A correction is sent as a normal address update.
+- Any change to the address, unit or instructions resets the confirmation, so the new address is read back again. Confirming in the same request as a change is rejected.

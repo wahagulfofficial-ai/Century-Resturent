@@ -286,6 +286,8 @@ type Order = {
     address: string | null;
     unit: string | null; // apartment, flat or unit number, for delivery
     deliveryInstructions: string | null;
+    // True only after the full address was read back and the customer said it is correct.
+    addressConfirmed: boolean;
     pickupTime: string | null;
   };
   promotion: { id: string; name: string } | null;
@@ -306,7 +308,7 @@ function newOrder(): Order {
   return {
     items: [],
     orderType: null,
-    customer: { name: null, phone: null, address: null, unit: null, deliveryInstructions: null, pickupTime: null },
+    customer: { name: null, phone: null, address: null, unit: null, deliveryInstructions: null, addressConfirmed: false, pickupTime: null },
     promotion: null,
     totals: { currency, subtotal: 0, discount: 0, deliveryFee: null, total: 0 },
     confirmation: { customerConfirmed: false, confirmedAt: null },
@@ -568,17 +570,17 @@ function setPickup(order: Order, input: Record<string, unknown>): { ok: true } |
 
   order.orderType = "takeaway";
   order.totals.deliveryFee = 0; // no delivery for pickup
-  order.customer = { ...order.customer, name, pickupTime, address: null, unit: null, deliveryInstructions: null };
+  order.customer = { ...order.customer, name, pickupTime, address: null, unit: null, deliveryInstructions: null, addressConfirmed: false };
   updateTotals(order); // order type can change which promotions apply
   return { ok: true };
 }
 
-// Chooses delivery and stores { name?, phone?, address?, unit?, deliveryInstructions? }.
+// Chooses delivery and stores { name?, phone?, address?, unit?, deliveryInstructions?, addressConfirmed? }.
 // Only the fields sent are changed; nothing is ever filled in by guessing.
 // Optional fields (unit, deliveryInstructions) can be cleared with null or "".
 function setDelivery(order: Order, input: Record<string, unknown>): { ok: true } | { ok: false; error: string } {
   const c = order.customer;
-  const required: [keyof Order["customer"], number, string][] = [
+  const required: ["name" | "address", number, string][] = [
     ["name", 80, "name must be text of 1 to 80 characters."],
     ["address", 300, "address must be text of 1 to 300 characters."],
   ];
@@ -611,11 +613,36 @@ function setDelivery(order: Order, input: Record<string, unknown>): { ok: true }
     next[field] = value;
   }
 
+  // Any change to the address resets its confirmation, so the new address is read back again.
+  const addressChanged =
+    next.address !== c.address || next.unit !== c.unit || next.deliveryInstructions !== c.deliveryInstructions;
+  if (addressChanged) next.addressConfirmed = false;
+  if (input.addressConfirmed !== undefined) {
+    if (typeof input.addressConfirmed !== "boolean") return { ok: false, error: "addressConfirmed must be true or false." };
+    if (input.addressConfirmed && !next.address) return { ok: false, error: "There is no address to confirm yet." };
+    if (input.addressConfirmed && addressChanged) {
+      return { ok: false, error: "The address changed. Read the new address back to the customer before confirming it." };
+    }
+    next.addressConfirmed = input.addressConfirmed;
+  }
+
   order.orderType = "delivery";
   order.totals.deliveryFee = null; // not verified yet; the restaurant confirms it
   order.customer = { ...next, pickupTime: null };
   updateTotals(order); // order type can change which promotions apply
   return { ok: true };
+}
+
+// The delivery address as it is read back to the customer.
+function fullAddress(order: Order): string {
+  const { address, unit, deliveryInstructions } = order.customer;
+  return [
+    address ?? "(address needed)",
+    unit ? `unit ${unit}` : "",
+    deliveryInstructions ? `instructions: "${deliveryInstructions}"` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 // What is still needed before checkout, with one question for the customer.
@@ -640,6 +667,12 @@ function missingInfo(order: Order): { missing: string[]; question: string | null
         missing: ["address"],
         question:
           "What is the full delivery address? Please include the apartment or unit number if there is one, and any delivery instructions.",
+      };
+    }
+    if (!order.customer.addressConfirmed) {
+      return {
+        missing: ["addressConfirmation"],
+        question: `Please check your delivery address: ${fullAddress(order)}. Is this correct, or would you like to change anything?`,
       };
     }
   }
@@ -667,8 +700,7 @@ function orderSummaryText(order: Order): string {
     order.orderType === "delivery"
       ? [
           `Delivery for: ${c.name ?? "(name needed)"}, ${c.phone ?? "(mobile number needed)"}`,
-          `Address: ${c.address ?? "(address needed)"}${c.unit ? `, unit ${c.unit}` : ""}`,
-          ...(c.deliveryInstructions ? [`Delivery instructions: ${c.deliveryInstructions}`] : []),
+          `Address: ${fullAddress(order)} (${c.addressConfirmed ? "confirmed by customer" : "not confirmed yet"})`,
         ]
       : [];
   return [
@@ -693,7 +725,10 @@ function orderSummary(order: Order): string {
     orderSummaryText(order),
     "",
     question
-      ? `Still needed before checkout: ${missing.join(", ")}. Ask only for this, in one short question.`
+      ? `Still needed before checkout: ${missing.join(", ")}. Ask only for this, in one short question.` +
+        (missing.includes("addressConfirmation")
+          ? " Repeat the full address exactly as written above. Treat it as confirmed only after a clear yes; if the customer corrects anything, use their correction."
+          : "")
       : "Nothing else is needed before checkout. Do not ask again for details already given.",
   ].join("\n");
 }
