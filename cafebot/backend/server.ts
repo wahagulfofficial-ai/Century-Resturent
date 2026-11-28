@@ -408,6 +408,32 @@ function updateItem(order: Order, input: Record<string, unknown>): { ok: true; l
   return { ok: true, line };
 }
 
+// Removes a line, or lowers its quantity: { index, quantity? }.
+// Without quantity the whole line goes. If the quantity reaches 0, the line
+// goes too. Works even if the item is no longer on the menu.
+function removeItem(order: Order, input: Record<string, unknown>): { ok: true; removed: OrderLine | null } | { ok: false; status: number; error: string } {
+  const index = input.index;
+  if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= order.items.length) {
+    return { ok: false, status: 404, error: "That item is not in your order." };
+  }
+  const line = order.items[index];
+
+  if (input.quantity === undefined || input.quantity === line.quantity) {
+    order.items.splice(index, 1);
+    updateTotals(order);
+    return { ok: true, removed: line };
+  }
+
+  const quantity = input.quantity;
+  if (typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1 || quantity > line.quantity) {
+    return { ok: false, status: 400, error: `quantity to remove must be a whole number from 1 to ${line.quantity}.` };
+  }
+  line.quantity -= quantity;
+  line.lineTotal = roundMoney(line.unitPrice * line.quantity);
+  updateTotals(order);
+  return { ok: true, removed: null };
+}
+
 // Short summary for the AI, so it can describe the order without doing maths.
 function orderSummary(order: Order): string {
   if (order.items.length === 0) return "## Current order (from the backend)\n\nThe order is empty.";
@@ -481,7 +507,7 @@ const server = createServer(async (req, res) => {
   if (origin && config.allowedOrigin && origin === config.allowedOrigin) {
     res.setHeader("access-control-allow-origin", origin);
     res.setHeader("vary", "origin");
-    res.setHeader("access-control-allow-methods", "GET, POST, PATCH, OPTIONS");
+    res.setHeader("access-control-allow-methods", "GET, POST, PATCH, DELETE, OPTIONS");
     res.setHeader("access-control-allow-headers", "content-type");
   }
 
@@ -507,7 +533,8 @@ const server = createServer(async (req, res) => {
   }
 
   const isUpdate = url.pathname === "/api/order/items" && req.method === "PATCH";
-  if (req.method !== "POST" && !isUpdate) return sendJson(res, 405, { error: "Use POST." });
+  const isRemove = url.pathname === "/api/order/items" && req.method === "DELETE";
+  if (req.method !== "POST" && !isUpdate && !isRemove) return sendJson(res, 405, { error: "Use POST." });
 
   let body: unknown;
   try {
@@ -523,6 +550,12 @@ const server = createServer(async (req, res) => {
   if (url.pathname === "/api/order/items") {
     const session = getSession(fields.sessionId);
     if (!session) return sendJson(res, 503, { error: FRIENDLY_ERROR });
+    // DELETE removes a line or lowers its quantity: { sessionId, index, quantity? }
+    if (isRemove) {
+      const result = removeItem(session.order, fields);
+      if (result.ok) return sendJson(res, 200, { ...session, removed: result.removed });
+      return sendJson(res, result.status, { sessionId: session.sessionId, error: result.error });
+    }
     // PATCH changes an existing line: { sessionId, index, quantity?, option?, notes? }
     if (isUpdate) {
       const result = updateItem(session.order, fields);
