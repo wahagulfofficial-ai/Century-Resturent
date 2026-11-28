@@ -119,7 +119,7 @@ function loadMenu(): string {
   return [
     "## Menu (the only menu you may use)",
     "",
-    "These are the only dishes and prices. Never mention any dish, size, extra or price that is not listed here. If a customer asks for something not on this list, say it is not on the menu.",
+    "These are the only dishes and prices. Never mention any dish, size, extra or price that is not listed here. If a customer asks for something not on this list, say it is not on the menu. Items marked NOT AVAILABLE TODAY cannot be ordered or recommended.",
     "",
     ...lines,
   ].join("\n");
