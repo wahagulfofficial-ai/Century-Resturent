@@ -21,7 +21,7 @@ const HISTORY_SENT = 12; // the backend trims further (AI_HISTORY_LIMIT)
 type Message = { id: string; role: "user" | "assistant"; content: string; error?: boolean };
 type Status = "idle" | "checking" | "ready" | "unavailable";
 
-export function CafeBot({ locale }: { locale: Locale }) {
+export function CafeBot({ locale, cartBar = true }: { locale: Locale; cartBar?: boolean }) {
   const d = getDict(locale).bot;
   const { count, open: cartOpen } = useCart();
   const [open, setOpen] = useState(false);
@@ -107,7 +107,7 @@ export function CafeBot({ locale }: { locale: Locale }) {
   }
 
   // Lift the button above the mobile "View cart" bar when it is showing.
-  const cartBarVisible = count > 0 && !cartOpen;
+  const cartBarVisible = cartBar && count > 0 && !cartOpen;
 
   return (
     <>

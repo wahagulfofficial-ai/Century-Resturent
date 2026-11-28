@@ -44,6 +44,7 @@ interface CartContextValue {
   add: (line: Omit<CartLine, "key">) => void;
   setQty: (key: string, qty: number) => void;
   remove: (key: string) => void;
+  clear: () => void;
   /** Increments whenever something is added, to animate the cart badge. */
   bump: number;
 }
@@ -108,12 +109,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const remove = useCallback((key: string) => setLines((prev) => prev.filter((l) => l.key !== key)), []);
+  const clear = useCallback(() => setLines([]), []);
 
   const value = useMemo<CartContextValue>(() => {
     const count = lines.reduce((n, l) => n + l.qty, 0);
     const subtotal = lines.reduce((n, l) => n + linePrice(l), 0);
-    return { lines, count, subtotal, open, setOpen, add, setQty, remove, bump };
-  }, [lines, open, add, setQty, remove, bump]);
+    return { lines, count, subtotal, open, setOpen, add, setQty, remove, clear, bump };
+  }, [lines, open, add, setQty, remove, clear, bump]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Info, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import { useEffect } from "react";
 import { getCategory, getItem, type Locale } from "@/data/sample-menu";
-import { linePrice, useCart } from "@/lib/cart";
+import { linePrice, unitPrice, useCart } from "@/lib/cart";
 import { formatPrice, getDict, t } from "@/lib/i18n";
 import { Photo } from "./Photo";
 
@@ -78,6 +78,10 @@ export function CartDrawer({ locale }: { locale: Locale }) {
                               <p className="font-semibold leading-snug">{t(item.name, locale)}</p>
                               <p className="shrink-0 text-sm font-semibold">{formatPrice(linePrice(line), locale)}</p>
                             </div>
+                            {/* Line total above, unit price here, so "2 × QAR 5 = QAR 10" is clear. */}
+                            <p className="text-xs text-century-ink/60">
+                              {line.qty} × {formatPrice(unitPrice(item, line.variationId, line.extraIds), locale)} {d.cart.each}
+                            </p>
                             {(variation || extras.length > 0) && (
                               <p className="mt-0.5 text-xs text-century-ink/60">
                                 {[variation && t(variation.name, locale), ...extras.map((x) => t(x.name, locale))].filter(Boolean).join(" · ")}
@@ -113,12 +117,16 @@ export function CartDrawer({ locale }: { locale: Locale }) {
                   <Row label={d.cart.subtotal} value={formatPrice(subtotal, locale)} />
                   <Row label={d.cart.delivery} value={d.cart.deliveryTbc} muted />
                   <Row label={d.cart.total} value={formatPrice(subtotal, locale)} bold />
-                  <button disabled className="mt-3 h-12 w-full cursor-not-allowed rounded-full bg-century-red/40 font-semibold text-white">
+                  <Link
+                    href={`/${locale}/checkout`}
+                    onClick={() => setOpen(false)}
+                    className="mt-3 flex h-12 w-full items-center justify-center rounded-full bg-century-red font-semibold text-white hover:bg-century-red/90"
+                  >
                     {d.cart.checkout}
-                  </button>
+                  </Link>
                   <p className="flex items-start gap-1.5 pt-1 text-xs text-century-ink/60">
                     <Info size={14} className="mt-px shrink-0" />
-                    {d.cart.checkoutSoon}
+                    {d.cart.checkoutHint}
                   </p>
                 </div>
               </>
