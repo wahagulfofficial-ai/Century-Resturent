@@ -35,7 +35,7 @@ Each chat session has one order, kept in server memory. It is lost when the serv
 
 The order tracks `items` (item, option, quantity, notes, price), `orderType`, `customer`, `promotion`, `totals`, `confirmation` and `status`. For now you can add, change and remove items. Checkout comes later. Status stays `draft` and the delivery fee stays `null` (not confirmed). Only the restaurant can accept an order.
 
-`GET /api/order?sessionId=...` returns `{ sessionId, order, summary }`. If the id is missing or unknown, it starts a new session.
+`GET /api/order?sessionId=...` returns `{ sessionId, order, summary, missing, question }`. If the id is missing or unknown, it starts a new session.
 
 `POST /api/order/items` adds one menu item:
 
@@ -104,3 +104,16 @@ Active promotions from `../data/promotions.json` go into the system prompt (`{{A
 - `percent_off` and `fixed_price` (combo) are calculated. Other types, such as `free_item`, are not applied automatically yet.
 - Promotions with a `timeWindow` (for example "Breakfast hours only") are not applied automatically, because the backend doesn't know the opening hours yet. CafeBot can mention them, but the restaurant has to confirm.
 - As with the menu, sample promotions are not used when `NODE_ENV=production`.
+
+## Pickup
+
+`POST /api/order/pickup` chooses pickup and stores the customer's details. Pickup is saved as `orderType: "takeaway"`, which matches `promotions.json`.
+
+```json
+{ "sessionId": "...", "name": "Ahmed", "pickupTime": "6:30 pm" }
+```
+
+- Only the fields you send are changed, so details can be given one at a time. `name` is required before checkout (1 to 80 characters).
+- `pickupTime` is optional free text, up to 50 characters, such as "6:30 pm" or "as soon as possible". Send `null` to clear it. Opening hours aren't known yet, so the time isn't checked, and the summary says the restaurant will confirm it.
+- The delivery fee becomes 0, and promotions are re-checked for the new order type.
+- The reply includes `missing` (what is still needed before checkout) and `question` (one short question asking only for that, or `null`). The AI gets the same information, so it asks only for missing details.

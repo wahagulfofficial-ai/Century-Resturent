@@ -279,7 +279,8 @@ type OrderLine = {
 type Order = {
   items: OrderLine[];
   orderType: "delivery" | "takeaway" | null;
-  customer: { name: string | null; phone: string | null; address: string | null };
+  // "takeaway" is customer pickup at the restaurant.
+  customer: { name: string | null; phone: string | null; address: string | null; pickupTime: string | null };
   promotion: { id: string; name: string } | null;
   totals: { currency: string; subtotal: number; discount: number; deliveryFee: number | null; total: number };
   confirmation: { customerConfirmed: boolean; confirmedAt: string | null };
@@ -298,7 +299,7 @@ function newOrder(): Order {
   return {
     items: [],
     orderType: null,
-    customer: { name: null, phone: null, address: null },
+    customer: { name: null, phone: null, address: null, pickupTime: null },
     promotion: null,
     totals: { currency, subtotal: 0, discount: 0, deliveryFee: null, total: 0 },
     confirmation: { customerConfirmed: false, confirmedAt: null },
@@ -540,6 +541,44 @@ function removeItem(order: Order, input: Record<string, unknown>): { ok: true; r
   return { ok: true, removed: null };
 }
 
+// Chooses pickup (takeaway) and stores the customer's details: { name?, pickupTime? }.
+// Only the fields sent are changed. Pickup time is the customer's own words
+// (for example "6:30 pm" or "as soon as possible"); the restaurant confirms it.
+function setPickup(order: Order, input: Record<string, unknown>): { ok: true } | { ok: false; error: string } {
+  const text = (value: unknown, max: number) =>
+    typeof value === "string" && value.trim() !== "" && value.trim().length <= max ? value.trim() : null;
+
+  const name = input.name === undefined ? order.customer.name : text(input.name, 80);
+  if (name === null && input.name !== undefined) return { ok: false, error: "name must be text of 1 to 80 characters." };
+
+  let pickupTime = order.customer.pickupTime;
+  if (input.pickupTime !== undefined) {
+    pickupTime = input.pickupTime === null || input.pickupTime === "" ? null : text(input.pickupTime, 50);
+    if (pickupTime === null && input.pickupTime) return { ok: false, error: "pickupTime must be text of at most 50 characters." };
+  }
+
+  order.orderType = "takeaway";
+  order.totals.deliveryFee = 0; // no delivery for pickup
+  order.customer = { ...order.customer, name, pickupTime, address: null };
+  updateTotals(order); // order type can change which promotions apply
+  return { ok: true };
+}
+
+// What is still needed before checkout, with one question for the customer.
+function missingInfo(order: Order): { missing: string[]; question: string | null } {
+  if (order.items.length === 0) return { missing: ["items"], question: "What would you like to order?" };
+  if (!order.orderType) return { missing: ["orderType"], question: "Would you like delivery or pickup?" };
+  if (order.orderType === "takeaway" && !order.customer.name) {
+    return {
+      missing: ["name"],
+      question: order.customer.pickupTime
+        ? "What name should we put the order under?"
+        : "What name should we put the order under? You can also tell us a pickup time if you like.",
+    };
+  }
+  return { missing: [], question: null };
+}
+
 // Concise, customer-friendly order summary. All amounts come from the
 // backend, so CafeBot never has to do its own maths.
 function orderSummaryText(order: Order): string {
@@ -548,27 +587,37 @@ function orderSummaryText(order: Order): string {
     const note = l.notes ? `, note: "${l.notes}"` : "";
     return `- ${l.quantity} x ${l.name} (${l.option}${note}): ${currency} ${l.lineTotal.toFixed(2)}`;
   });
+  const feeNote = order.orderType === "takeaway" ? "" : " (delivery fee not included yet)";
+  const pickup =
+    order.orderType === "takeaway"
+      ? [
+          `Pickup for: ${order.customer.name ?? "(name needed)"}`,
+          `Pickup time: ${order.customer.pickupTime ?? "not specified"} (the restaurant will confirm)`,
+        ]
+      : [];
   return [
     "Your order:",
     ...lines,
     `Subtotal: ${currency} ${order.totals.subtotal.toFixed(2)}`,
-    ...(order.promotion
-      ? [
-          `Promotion: ${order.promotion.name} -${currency} ${order.totals.discount.toFixed(2)}`,
-          `Total: ${currency} ${order.totals.total.toFixed(2)} (delivery fee not included yet)`,
-        ]
-      : [`Total: ${currency} ${order.totals.total.toFixed(2)} (delivery fee not included yet)`]),
+    ...(order.promotion ? [`Promotion: ${order.promotion.name} -${currency} ${order.totals.discount.toFixed(2)}`] : []),
+    `Total: ${currency} ${order.totals.total.toFixed(2)}${feeNote}`,
+    ...pickup,
   ].join("\n");
 }
 
 // The same summary, given to the AI with every chat message of the session.
 function orderSummary(order: Order): string {
+  const { missing, question } = missingInfo(order);
   return [
     "## Current order (from the backend)",
     "",
     "When the customer asks about their order, tell them this summary. Use only these items and amounts. The order is not placed or accepted yet.",
     "",
     orderSummaryText(order),
+    "",
+    question
+      ? `Still needed before checkout: ${missing.join(", ")}. Ask only for this, in one short question.`
+      : "Nothing else is needed before checkout. Do not ask again for details already given.",
   ].join("\n");
 }
 
@@ -634,7 +683,7 @@ const server = createServer(async (req, res) => {
   }
 
   const url = new URL(req.url ?? "/", "http://localhost");
-  const routes = ["/api/chat", "/api/order", "/api/order/items"];
+  const routes = ["/api/chat", "/api/order", "/api/order/items", "/api/order/pickup"];
   if (!routes.includes(url.pathname)) return sendJson(res, 404, { error: "Not found." });
   if (req.method === "OPTIONS") {
     res.writeHead(204);
@@ -651,7 +700,7 @@ const server = createServer(async (req, res) => {
     if (req.method !== "GET") return sendJson(res, 405, { error: "Use GET." });
     const session = getSession(url.searchParams.get("sessionId"));
     if (!session) return sendJson(res, 503, { error: FRIENDLY_ERROR });
-    return sendJson(res, 200, { ...session, summary: orderSummaryText(session.order) });
+    return sendJson(res, 200, { ...session, summary: orderSummaryText(session.order), ...missingInfo(session.order) });
   }
 
   const isUpdate = url.pathname === "/api/order/items" && req.method === "PATCH";
@@ -669,6 +718,15 @@ const server = createServer(async (req, res) => {
   const fields = body as Record<string, unknown>;
 
   // POST /api/order/items adds one menu item: { sessionId?, itemId, option?, quantity?, notes? }
+  // POST /api/order/pickup chooses pickup and stores { sessionId, name?, pickupTime? }
+  if (url.pathname === "/api/order/pickup") {
+    const session = getSession(fields.sessionId);
+    if (!session) return sendJson(res, 503, { error: FRIENDLY_ERROR });
+    const result = setPickup(session.order, fields);
+    if (!result.ok) return sendJson(res, 400, { sessionId: session.sessionId, error: result.error });
+    return sendJson(res, 200, { ...session, summary: orderSummaryText(session.order), ...missingInfo(session.order) });
+  }
+
   if (url.pathname === "/api/order/items") {
     const session = getSession(fields.sessionId);
     if (!session) return sendJson(res, 503, { error: FRIENDLY_ERROR });
