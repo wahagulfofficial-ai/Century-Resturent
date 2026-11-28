@@ -2,6 +2,50 @@
 
 Official website and online ordering system for Century Restaurant, Bin Mahmoud, Doha, Qatar.
 
-Planned stack: Next.js, React, TypeScript, Tailwind CSS, Framer Motion, Lucide icons, Supabase (Postgres, Auth, Storage), hosted on Vercel.
+Stack: Next.js (App Router), React, TypeScript, Tailwind CSS, Framer Motion, Lucide icons. Supabase (Postgres, Auth, Storage) and Vercel hosting are planned. See the Phase 1 plan (docs/PLAN.md, PR #1) for the architecture and roadmap.
 
-See [docs/PLAN.md](docs/PLAN.md) for the architecture, roadmap, integrations and environment variables.
+## Current state: design preview
+
+This branch has the homepage and menu page, in English (`/en`) and Arabic (`/ar`, right-to-left), as the clickable design preview promised in the plan.
+
+- Homepage: preview notice, sticky header with language switch and cart, hero, popular categories, chef's picks, special offers, why Century, about, gallery placeholders, location, footer.
+- Menu: search, sticky category tabs that follow scrolling, dish cards, item sheet with variations, extras, quantity and special instructions, cart drawer and a mobile "View cart" bar.
+- Checkout, WhatsApp ordering, the admin dashboard and Supabase come in the next phases.
+
+### Sample data rules
+
+Nothing on these pages is confirmed by the restaurant.
+
+- `src/data/sample-menu.ts`: dish names and prices transcribed from the restaurant's own flyers and posters. Every item is flagged `isSample: true` and `verification: "draft"`, with the source photo noted. Arabic names are draft translations. Items with no legible price show "Price to be confirmed" and cannot be added to the cart.
+- `src/data/restaurant.ts`: the address comes from the flyers and is marked unverified. Phone, WhatsApp, opening hours and delivery policy are left empty on purpose, so the site shows "To be confirmed" instead of guessing.
+- Photos are labelled placeholders. No customer or other-restaurant photos are used.
+- The preview is set to `noindex` and robots.txt blocks crawling until the content is verified.
+
+## Run locally
+
+```bash
+npm install
+npm run dev        # http://localhost:3000 (redirects to /en)
+npm run build && npm start
+npm run lint
+npm run typecheck
+```
+
+## Single-file preview
+
+```bash
+npm run preview:build   # writes preview/dist/index.html
+```
+
+This bundles the same components into one HTML file (hash routing, no server) so the design can be shared without a deployment.
+
+## Project layout
+
+```
+src/app/[locale]/          Home and menu routes, layout with fonts, metadata, RTL
+src/components/            Header, Home sections, MenuBrowser, DishCard, ItemSheet, CartDrawer, ...
+src/data/                  Sample menu and restaurant settings (placeholders until Supabase)
+src/lib/i18n.ts            English and Arabic strings, price formatting in QAR
+src/lib/cart.tsx           Client cart (ids and quantities only; the server will re-price)
+preview/, scripts/         Single-file preview build
+```
