@@ -20,7 +20,7 @@ export function Shell({ locale, path, children }: { locale: Locale; path: string
       <main id="main">{children}</main>
       <Footer locale={locale} />
       <CartDrawer locale={locale} />
-      <MobileCartBar locale={locale} />
+      {path !== "/checkout" && <MobileCartBar locale={locale} />}
     </CartProvider>
   );
 }
