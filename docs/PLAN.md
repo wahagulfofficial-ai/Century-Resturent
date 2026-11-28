@@ -305,6 +305,78 @@ The client never sends prices or totals, only item, variation and extra ids with
 
 **Seed data rules:** a separate seed file loads sample categories and dishes, each flagged is_sample = true and named "Sample …". Production runs never load the sample seed. The real menu enters only through the admin or the verified spreadsheet import.
 
+### Phase 7 admin dashboard spec (confirmed by you)
+
+**Access and security**
+
+- The dashboard lives at /admin, is hidden from search engines, and has no public sign-up. The owner invites staff by email.
+- Supabase Auth login, with two-factor authentication (authenticator app) required for owner and manager accounts.
+- Every admin page and API route checks the user's role on the server, and Row Level Security enforces the same rules in the database.
+- Sessions time out after inactivity, and every change (prices, settings, order status, customer edits) is written to the audit log with who did it and when.
+
+**Roles**
+
+| Area | Owner | Manager | Staff |
+| --- | --- | --- | --- |
+| Overview | Full | Full | Today only, no revenue |
+| Orders | Full | Full | View, accept, reject, update status, print |
+| Menu | Full | Full | Mark sold out / available only |
+| Customers | Full, including edit and delete | View and edit | Name and phone on their orders only |
+| Reservations | Full | Full | View, approve, reject, update |
+| Marketing | Full | Full | None |
+| Website settings | Full | View only | None |
+| Reports | Full | Full | None |
+| Users and roles | Full | None | None |
+
+**Overview**
+
+Cards for total orders, today's sales, this month's sales, pending orders, completed orders and total customers, plus a popular dishes list. Sales count only orders marked Delivered, never cancelled ones. "Completed" means Delivered. Customers are counted by unique phone number. All dates and times use Qatar time (UTC+3), and a business day can be set to end after midnight for late-night service.
+
+**Order management**
+
+- Live order list with filters (status, date, delivery or takeaway) and search by order code or phone.
+- New orders appear instantly with a sound alert, so staff can keep the dashboard open on a tablet at the counter.
+- Accept moves an order to Confirmed. Reject cancels it and requires a reason, which the customer sees on the tracking page.
+- Status updates follow the allowed moves from Phase 5, one tap per step.
+- Order detail shows customer information, delivery address with a map link, items, extras, notes, payment method and status history.
+- Printable receipts sized for 80 mm thermal printers, and A4 as a fallback.
+
+**Menu management**
+
+Everything in the Phase 4 spec: add, edit and archive food, upload images, change prices with price history, and manage availability in one tap.
+
+**Customer management**
+
+- Customer list with search, total orders and total spent.
+- Each customer's order history.
+- Edit customer details, and delete or anonymise a customer on request, to respect Qatar's personal data protection law. Past orders keep their totals for reports.
+
+**Reservation management**
+
+View reservations in a list and calendar view, approve or reject (with a reason), and update booking status (Pending, Approved, Rejected, Seated, Completed, No-show, Cancelled). Detailed rules come in the reservations phase.
+
+**Marketing management**
+
+- Discount codes: percentage or fixed amount, minimum order, start and end dates, total and per-customer usage limits.
+- Offers: linked to items or categories, with dates and an active toggle.
+- Homepage banners and the announcement bar: image, EN / AR text, link, schedule and order.
+- Nothing goes live without confirmed prices. An offer with an unverified price can't be published.
+
+**Website settings**
+
+Upload the logo. Edit contact numbers, WhatsApp number, opening hours (per day, with special hours for Ramadan and holidays), address and map pin, and social media links. Each value has a Verified toggle. The public site shows only verified values, so the details seen on old flyers stay hidden until someone confirms them.
+
+**Reports**
+
+| Report | Shows |
+| --- | --- |
+| Daily, weekly, monthly sales | Revenue, order count and average order value, with a chart and comparison to the previous period |
+| Best-selling products | Top dishes by quantity and revenue for any date range |
+| Order reports | Orders by status, delivery vs takeaway, cancellations and reasons, busiest hours |
+| Revenue reports | Revenue by category, payment method and delivery zone, discounts given, delivery fees |
+
+All reports can be exported to CSV / Excel. They are built from order snapshots, so later menu price changes never alter past figures.
+
 ## 7. Scope note: two briefs
 
 The project instructions focus on the website, ordering, WhatsApp and admin. The 15-phase brief in the folder adds table reservations, order tracking, online payment, email and WhatsApp notifications, and the AI chatbot. The roadmap below includes all of it, but in order of business value so a usable ordering site exists early.
