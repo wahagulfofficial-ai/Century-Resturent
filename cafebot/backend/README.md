@@ -33,7 +33,7 @@ No ordering tools, database or login yet.
 
 Each chat session has one order, kept in server memory. It is lost when the server restarts or after 2 hours idle. Prices always come from `../data/menu.json`. A price sent by the browser is ignored.
 
-The order tracks `items` (item, option, quantity, notes, price), `orderType`, `customer`, `promotion`, `totals`, `confirmation` and `status`. For now you can add, change and remove items. Checkout comes later. Status stays `draft` and the delivery fee stays `null` (not confirmed). Only the restaurant can accept an order.
+The order tracks `items` (item, option, quantity, notes, price), `orderType`, `customer`, `promotion`, `totals`, `confirmation` and `status`. For now you can add, change and remove items. Checkout comes later. Status stays `draft`. Only the restaurant can accept an order.
 
 `GET /api/order?sessionId=...` returns `{ sessionId, order, summary, missing, question }`. If the id is missing or unknown, it starts a new session.
 
@@ -56,7 +56,7 @@ Needs Node.js 22.18 or newer. No packages to install.
 2. `npm start` (in this folder).
 3. Test: `curl -X POST http://localhost:3001/api/chat -H "content-type: application/json" -d '{"message":"Hi"}'`
 
-Optional settings (defaults in brackets): `AI_API_BASE_URL`, `AI_MAX_TOKENS` [400], `AI_TEMPERATURE` (OpenAI only; current Claude models reject it), `AI_HISTORY_LIMIT` [6], `AI_TIMEOUT_MS` [20000], `RATE_LIMIT_MAX_REQUESTS` [20], `RATE_LIMIT_WINDOW_SECONDS` [60], `ALLOWED_ORIGIN` (website allowed to call the API from a browser), `WHATSAPP_NUMBER`.
+Optional settings (defaults in brackets): `AI_API_BASE_URL`, `AI_MAX_TOKENS` [400], `AI_TEMPERATURE` (OpenAI only; current Claude models reject it), `AI_HISTORY_LIMIT` [6], `AI_TIMEOUT_MS` [20000], `RATE_LIMIT_MAX_REQUESTS` [20], `RATE_LIMIT_WINDOW_SECONDS` [60], `ALLOWED_ORIGIN` (website allowed to call the API from a browser), `WHATSAPP_NUMBER`, `DELIVERY_FEE`, `TAX_RATE_PERCENT` (see Totals).
 
 The system prompt comes from `../prompts/system-prompt.md`. The menu comes from `../data/menu.json` and is added to the prompt as the only menu the bot may use, so it never invents dishes or prices. Items without a valid name and price are skipped. While `menu.json` has `"isSample": true`, the menu is used only in development. With `NODE_ENV=production` the bot gets no menu and sends customers to the restaurant instead. Restart the backend after editing either file.
 
@@ -139,3 +139,22 @@ Before checkout, the full delivery address (address, unit and instructions) is r
 - After the address is given, `missing` is `["addressConfirmation"]`, and `question` repeats the address: "Please check your delivery address: Building 12, Street 340, Al Sadd, unit 4B, instructions: "Call on arrival". Is this correct, or would you like to change anything?"
 - After the customer clearly says yes, send `{ "sessionId": "...", "addressConfirmed": true }`. A correction is sent as a normal address update.
 - Any change to the address, unit or instructions resets the confirmation, so the new address is read back again. Confirming in the same request as a change is rejected.
+
+## Totals
+
+Totals are worked out in code after every order change, never by the AI. Amounts are added up in dirhams (cents), so rounding is always the same:
+
+```
+subtotal = sum of (menu.json price x quantity)
+discount = best eligible promotion (never more than the subtotal)
+tax      = (subtotal - discount) x TAX_RATE_PERCENT / 100   (rounded to 0.01)
+delivery = DELIVERY_FEE for delivery, 0 for pickup
+total    = subtotal - discount + tax + delivery
+```
+
+Two optional settings in `../.env`. Leave them empty until the restaurant confirms the real values:
+
+- `DELIVERY_FEE`: a flat delivery fee in QAR, for example `10`. If empty, the fee is `null`, it isn't added to the total, and the summary says "delivery fee not included yet".
+- `TAX_RATE_PERCENT`: for example `5`. If empty, no tax is added and no tax line is shown.
+
+Invalid or negative values are ignored, and an error is logged. Add both settings to `.env.example` once PR #6 is merged, to avoid a merge conflict.

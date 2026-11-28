@@ -12,6 +12,18 @@ import { randomUUID } from "node:crypto";
 
 // ---------- Settings (all from .env, never hardcoded) ----------
 
+// A non-negative number from .env, or null when the setting is empty or invalid.
+function optionalAmount(name: string): number | null {
+  const raw = (process.env[name] ?? "").trim();
+  const value = Number(raw);
+  if (raw === "") return null;
+  if (!Number.isFinite(value) || value < 0) {
+    console.error(`${name} must be a number of 0 or more. It is ignored.`);
+    return null;
+  }
+  return value;
+}
+
 function envNumber(name: string, fallback: number): number {
   const value = Number(process.env[name]);
   return process.env[name] && Number.isFinite(value) ? value : fallback;
@@ -31,6 +43,9 @@ const config = {
   rateLimitWindowMs: envNumber("RATE_LIMIT_WINDOW_SECONDS", 60) * 1000,
   allowedOrigin: process.env.ALLOWED_ORIGIN ?? "",
   whatsappNumber: process.env.WHATSAPP_NUMBER ?? "",
+  // Order charges. Leave empty until the restaurant confirms the real values.
+  deliveryFee: optionalAmount("DELIVERY_FEE"),
+  taxRatePercent: optionalAmount("TAX_RATE_PERCENT"),
 };
 
 // Input limits, to keep costs and abuse low.
@@ -291,7 +306,15 @@ type Order = {
     pickupTime: string | null;
   };
   promotion: { id: string; name: string } | null;
-  totals: { currency: string; subtotal: number; discount: number; deliveryFee: number | null; total: number };
+  totals: {
+    currency: string;
+    subtotal: number;
+    discount: number;
+    taxRatePercent: number | null; // null = no tax configured
+    tax: number;
+    deliveryFee: number | null; // null = not known yet (delivery fee not configured)
+    total: number;
+  };
   confirmation: { customerConfirmed: boolean; confirmedAt: string | null };
   // "draft" until checkout exists. The restaurant, not CafeBot, accepts orders.
   status: "draft";
@@ -310,7 +333,7 @@ function newOrder(): Order {
     orderType: null,
     customer: { name: null, phone: null, address: null, unit: null, deliveryInstructions: null, addressConfirmed: false, pickupTime: null },
     promotion: null,
-    totals: { currency, subtotal: 0, discount: 0, deliveryFee: null, total: 0 },
+    totals: { currency, subtotal: 0, discount: 0, taxRatePercent: config.taxRatePercent, tax: 0, deliveryFee: null, total: 0 },
     confirmation: { customerConfirmed: false, confirmedAt: null },
     status: "draft",
   };
@@ -333,10 +356,24 @@ function getSession(sessionId: unknown): { sessionId: string; order: Order } | n
 
 const roundMoney = (n: number) => Math.round(n * 100) / 100;
 
-// Totals are always recalculated from the lines. Delivery fee stays null
-// (unknown) until the restaurant confirms it; promotions are not applied yet.
+// Deterministic totals, recalculated in code after every change. The AI
+// never calculates or changes prices. Money is added up in whole dirhams
+// (cents) so rounding is always the same:
+//   subtotal = sum of menu.json price x quantity
+//   discount = best eligible promotion (see promotionDiscount)
+//   tax      = (subtotal - discount) x TAX_RATE_PERCENT / 100 (0 if not set)
+//   delivery = DELIVERY_FEE for delivery, 0 for pickup, null if not set
+//   total    = subtotal - discount + tax + delivery (if known)
+const toCents = (n: number) => Math.round(n * 100);
+
 function updateTotals(order: Order): void {
-  const subtotal = roundMoney(order.items.reduce((sum, line) => sum + line.lineTotal, 0));
+  let subtotalCents = 0;
+  for (const line of order.items) {
+    const lineCents = toCents(line.unitPrice) * line.quantity;
+    line.lineTotal = lineCents / 100;
+    subtotalCents += lineCents;
+  }
+  const subtotal = subtotalCents / 100;
   order.totals.subtotal = subtotal;
 
   // Apply the single best promotion whose rules are met. Promotions are never combined.
@@ -346,10 +383,17 @@ function updateTotals(order: Order): void {
     if (discount > 0 && (!best || discount > best.discount)) best = { promo, discount };
   }
   order.promotion = best ? { id: best.promo.id, name: best.promo.name } : null;
-  order.totals.discount = best ? best.discount : 0;
+  const discountCents = Math.min(subtotalCents, best ? toCents(best.discount) : 0);
+  order.totals.discount = discountCents / 100;
 
-  const fee = order.totals.deliveryFee ?? 0;
-  order.totals.total = roundMoney(subtotal - order.totals.discount + fee);
+  const rate = config.taxRatePercent;
+  const taxCents = rate ? Math.round(((subtotalCents - discountCents) * rate) / 100) : 0;
+  order.totals.taxRatePercent = rate;
+  order.totals.tax = taxCents / 100;
+
+  const fee = order.orderType === "takeaway" ? 0 : order.orderType === "delivery" ? config.deliveryFee : null;
+  order.totals.deliveryFee = fee;
+  order.totals.total = (subtotalCents - discountCents + taxCents + (fee === null ? 0 : toCents(fee))) / 100;
 }
 
 // Returns the discount a promotion gives this order, or 0 if any rule is not
@@ -569,7 +613,6 @@ function setPickup(order: Order, input: Record<string, unknown>): { ok: true } |
   }
 
   order.orderType = "takeaway";
-  order.totals.deliveryFee = 0; // no delivery for pickup
   order.customer = { ...order.customer, name, pickupTime, address: null, unit: null, deliveryInstructions: null, addressConfirmed: false };
   updateTotals(order); // order type can change which promotions apply
   return { ok: true };
@@ -627,7 +670,6 @@ function setDelivery(order: Order, input: Record<string, unknown>): { ok: true }
   }
 
   order.orderType = "delivery";
-  order.totals.deliveryFee = null; // not verified yet; the restaurant confirms it
   order.customer = { ...next, pickupTime: null };
   updateTotals(order); // order type can change which promotions apply
   return { ok: true };
@@ -687,7 +729,7 @@ function orderSummaryText(order: Order): string {
     const note = l.notes ? `, note: "${l.notes}"` : "";
     return `- ${l.quantity} x ${l.name} (${l.option}${note}): ${currency} ${l.lineTotal.toFixed(2)}`;
   });
-  const feeNote = order.orderType === "takeaway" ? "" : " (delivery fee not included yet)";
+  const feeNote = order.orderType !== "takeaway" && order.totals.deliveryFee === null ? " (delivery fee not included yet)" : "";
   const pickup =
     order.orderType === "takeaway"
       ? [
@@ -708,6 +750,10 @@ function orderSummaryText(order: Order): string {
     ...lines,
     `Subtotal: ${currency} ${order.totals.subtotal.toFixed(2)}`,
     ...(order.promotion ? [`Promotion: ${order.promotion.name} -${currency} ${order.totals.discount.toFixed(2)}`] : []),
+    ...(order.totals.taxRatePercent ? [`Tax (${order.totals.taxRatePercent}%): ${currency} ${order.totals.tax.toFixed(2)}`] : []),
+    ...(order.orderType === "delivery" && order.totals.deliveryFee !== null
+      ? [`Delivery fee: ${currency} ${order.totals.deliveryFee.toFixed(2)}`]
+      : []),
     `Total: ${currency} ${order.totals.total.toFixed(2)}${feeNote}`,
     ...pickup,
     ...delivery,
