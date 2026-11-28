@@ -33,7 +33,7 @@ No ordering tools, database or login yet.
 
 Each chat session has one order, kept in server memory. It is lost when the server restarts or after 2 hours idle. Prices always come from `../data/menu.json`. A price sent by the browser is ignored.
 
-The order tracks `items` (item, option, quantity, notes, price), `orderType`, `customer`, `promotion`, `totals`, `confirmation` and `status`. For now you can add, change and remove items. Checkout comes later. Status stays `draft`, the delivery fee stays `null` (not confirmed) and no promotion is applied. Only the restaurant can accept an order.
+The order tracks `items` (item, option, quantity, notes, price), `orderType`, `customer`, `promotion`, `totals`, `confirmation` and `status`. For now you can add, change and remove items. Checkout comes later. Status stays `draft` and the delivery fee stays `null` (not confirmed). Only the restaurant can accept an order.
 
 `GET /api/order?sessionId=...` returns `{ sessionId, order, summary }`. If the id is missing or unknown, it starts a new session.
 
@@ -95,3 +95,12 @@ Subtotal: QAR 22.00 (delivery fee not included yet)
 ```
 
 The same summary goes to the AI with each chat message that has a `sessionId`. When the customer asks about their order, CafeBot uses it instead of its own maths.
+
+## Promotions
+
+Active promotions from `../data/promotions.json` go into the system prompt (`{{ACTIVE_PROMOTIONS}}`). Inactive ones are never shown. After every order change, the backend applies the single best promotion whose rules are all met. Promotions are never combined, and the discount is worked out in code from `menu.json` prices, never by the AI.
+
+- Checked: required categories, required items, minimum subtotal and order type. Before the customer picks an order type, only promotions valid for both delivery and takeaway apply.
+- `percent_off` and `fixed_price` (combo) are calculated. Other types, such as `free_item`, are not applied automatically yet.
+- Promotions with a `timeWindow` (for example "Breakfast hours only") are not applied automatically, because the backend doesn't know the opening hours yet. CafeBot can mention them, but the restaurant has to confirm.
+- As with the menu, sample promotions are not used when `NODE_ENV=production`.

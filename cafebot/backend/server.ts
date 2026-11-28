@@ -48,7 +48,10 @@ const FRIENDLY_ERROR =
 // prompt tells the bot to say it doesn't have that information.
 function loadSystemPrompt(): string {
   const raw = readFileSync(new URL("../prompts/system-prompt.md", import.meta.url), "utf8");
-  const values: Record<string, string> = { WHATSAPP_NUMBER: config.whatsappNumber };
+  const values: Record<string, string> = {
+    WHATSAPP_NUMBER: config.whatsappNumber,
+    ACTIVE_PROMOTIONS: loadPromotions(),
+  };
   const prompt = raw
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/\{\{([A-Z_]+)\}\}/g, (_, key: string) => values[key] ?? "")
@@ -123,6 +126,57 @@ function loadMenu(): string {
     "",
     ...lines,
   ].join("\n");
+}
+
+// ---------- Promotions (from data/promotions.json) ----------
+
+type Promotion = {
+  id: string;
+  name: string;
+  rule: string;
+  benefit: { type: string; value: number | string; description: string };
+  eligibility: {
+    categories?: string[];
+    itemIds?: string[];
+    orderTypes?: string[];
+    timeWindow?: string | null;
+    minOrderValue?: number | null;
+  };
+  active: boolean;
+};
+
+// Only promotions marked active are kept. Nothing else is ever offered.
+let activePromotions: Promotion[] = [];
+
+// Loads active promotions and returns the text for {{ACTIVE_PROMOTIONS}}.
+function loadPromotions(): string {
+  const none = "None right now.";
+  let data: { isSample?: boolean; promotions?: Promotion[] };
+  try {
+    data = JSON.parse(readFileSync(new URL("../data/promotions.json", import.meta.url), "utf8"));
+  } catch (err) {
+    console.error("Could not read data/promotions.json:", err instanceof Error ? err.message : err);
+    return none;
+  }
+  if (data.isSample) {
+    if (process.env.NODE_ENV === "production") {
+      console.error("data/promotions.json is SAMPLE data, so it is not used in production.");
+      return none;
+    }
+    console.warn("Warning: data/promotions.json is SAMPLE data. Replace it with real offers before going live.");
+  }
+
+  activePromotions = (Array.isArray(data.promotions) ? data.promotions : []).filter(
+    (p) =>
+      p?.active === true &&
+      typeof p.id === "string" &&
+      typeof p.name === "string" &&
+      typeof p.benefit?.description === "string" &&
+      typeof p.eligibility === "object" &&
+      p.eligibility !== null,
+  );
+  if (activePromotions.length === 0) return none;
+  return activePromotions.map((p) => `${p.name}: ${p.rule} (${p.benefit.description})`).join("; ");
 }
 
 const systemPrompt = loadSystemPrompt();
@@ -273,8 +327,60 @@ const roundMoney = (n: number) => Math.round(n * 100) / 100;
 // (unknown) until the restaurant confirms it; promotions are not applied yet.
 function updateTotals(order: Order): void {
   const subtotal = roundMoney(order.items.reduce((sum, line) => sum + line.lineTotal, 0));
+  order.totals.subtotal = subtotal;
+
+  // Apply the single best promotion whose rules are met. Promotions are never combined.
+  let best: { promo: Promotion; discount: number } | null = null;
+  for (const promo of activePromotions) {
+    const discount = promotionDiscount(promo, order);
+    if (discount > 0 && (!best || discount > best.discount)) best = { promo, discount };
+  }
+  order.promotion = best ? { id: best.promo.id, name: best.promo.name } : null;
+  order.totals.discount = best ? best.discount : 0;
+
   const fee = order.totals.deliveryFee ?? 0;
-  order.totals = { ...order.totals, subtotal, total: roundMoney(subtotal - order.totals.discount + fee) };
+  order.totals.total = roundMoney(subtotal - order.totals.discount + fee);
+}
+
+// Returns the discount a promotion gives this order, or 0 if any rule is not
+// met. All amounts come from menu.json prices. Rules the code cannot check
+// (like time windows) mean the promotion is not applied automatically.
+function promotionDiscount(promo: Promotion, order: Order): number {
+  const rules = promo.eligibility;
+  if (order.items.length === 0) return 0;
+  if (rules.timeWindow) return 0;
+  if (typeof rules.minOrderValue === "number" && order.totals.subtotal < rules.minOrderValue) return 0;
+
+  const orderTypes = rules.orderTypes ?? [];
+  if (orderTypes.length > 0) {
+    // Before the customer picks delivery or takeaway, only promotions valid for both apply.
+    const ok = order.orderType
+      ? orderTypes.includes(order.orderType)
+      : orderTypes.includes("delivery") && orderTypes.includes("takeaway");
+    if (!ok) return 0;
+  }
+
+  const categoryOf = (itemId: string) => menuItems.find((m) => m.id === itemId)?.category;
+  const categoryLines = (rules.categories ?? []).map((c) => order.items.filter((l) => categoryOf(l.itemId) === c));
+  const itemLines = (rules.itemIds ?? []).map((id) => order.items.filter((l) => l.itemId === id));
+  if ([...categoryLines, ...itemLines].some((lines) => lines.length === 0)) return 0;
+
+  const value = Number(promo.benefit.value);
+  if (!Number.isFinite(value) || value <= 0) return 0;
+
+  if (promo.benefit.type === "percent_off") {
+    return roundMoney((order.totals.subtotal * Math.min(value, 100)) / 100);
+  }
+  if (promo.benefit.type === "fixed_price") {
+    // Combo price: the dearest line from each required category plus the
+    // cheapest line of each required item, for the fixed combo price.
+    const regular =
+      categoryLines.reduce((sum, lines) => sum + Math.max(...lines.map((l) => l.unitPrice)), 0) +
+      itemLines.reduce((sum, lines) => sum + Math.min(...lines.map((l) => l.unitPrice)), 0);
+    return roundMoney(Math.max(0, regular - value));
+  }
+  // Other benefit types (such as a free item) are not applied automatically yet.
+  return 0;
 }
 
 type AddResult =
@@ -445,7 +551,13 @@ function orderSummaryText(order: Order): string {
   return [
     "Your order:",
     ...lines,
-    `Subtotal: ${currency} ${order.totals.subtotal.toFixed(2)} (delivery fee not included yet)`,
+    `Subtotal: ${currency} ${order.totals.subtotal.toFixed(2)}`,
+    ...(order.promotion
+      ? [
+          `Promotion: ${order.promotion.name} -${currency} ${order.totals.discount.toFixed(2)}`,
+          `Total: ${currency} ${order.totals.total.toFixed(2)} (delivery fee not included yet)`,
+        ]
+      : [`Total: ${currency} ${order.totals.total.toFixed(2)} (delivery fee not included yet)`]),
   ].join("\n");
 }
 
