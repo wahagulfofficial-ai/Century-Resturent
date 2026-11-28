@@ -35,7 +35,7 @@ Each chat session has one order, kept in server memory. It is lost when the serv
 
 The order tracks `items` (item, option, quantity, notes, price), `orderType`, `customer`, `promotion`, `totals`, `confirmation` and `status`. For now you can add, change and remove items. Checkout comes later. Status stays `draft`, the delivery fee stays `null` (not confirmed) and no promotion is applied. Only the restaurant can accept an order.
 
-`GET /api/order?sessionId=...` returns `{ sessionId, order }`. If the id is missing or unknown, it starts a new session.
+`GET /api/order?sessionId=...` returns `{ sessionId, order, summary }`. If the id is missing or unknown, it starts a new session.
 
 `POST /api/order/items` adds one menu item:
 
@@ -46,7 +46,7 @@ The order tracks `items` (item, option, quantity, notes, price), `orderType`, `c
 - `itemId`: the menu id (or the exact item name). Unknown items return 404, and unavailable items return 409.
 - `option`: required when the item has more than one option. If it is missing, the reply is `{ "needsOption": true, "question": "Which option would you like for Karak Tea: Small (QAR 3.00) or Large (QAR 5.00)?", "options": [...] }` and nothing is added.
 - `quantity`: 1 to 20 (default 1). `notes`: optional, up to 200 characters.
-- Success returns `{ sessionId, order, added }`. Adding the same item, option and notes again raises the quantity.
+- Success returns `{ sessionId, order, summary, added }`. Adding the same item, option and notes again raises the quantity.
 
 ## Run locally
 
@@ -82,3 +82,16 @@ The system prompt comes from `../prompts/system-prompt.md`. The menu comes from 
 - Without `quantity`, the whole line is removed. With `quantity`, that many are taken off, and the line is removed when none are left.
 - This works even if the item is no longer on the menu.
 - Success returns `{ sessionId, order, removed }`. `removed` is the removed line, or `null` when only the quantity went down.
+
+### Order summary
+
+Every order response includes `summary`, a short text CafeBot can show the customer:
+
+```
+Your order:
+- 2 x Karak Tea (Large, note: "extra hot"): QAR 10.00
+- 1 x Mango Lassi (Regular): QAR 12.00
+Subtotal: QAR 22.00 (delivery fee not included yet)
+```
+
+The same summary goes to the AI with each chat message that has a `sessionId`. When the customer asks about their order, CafeBot uses it instead of its own maths.

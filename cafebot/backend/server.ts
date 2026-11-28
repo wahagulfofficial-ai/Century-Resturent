@@ -434,19 +434,29 @@ function removeItem(order: Order, input: Record<string, unknown>): { ok: true; r
   return { ok: true, removed: null };
 }
 
-// Short summary for the AI, so it can describe the order without doing maths.
+// Concise, customer-friendly order summary. All amounts come from the
+// backend, so CafeBot never has to do its own maths.
+function orderSummaryText(order: Order): string {
+  if (order.items.length === 0) return "Your order is empty.";
+  const lines = order.items.map((l) => {
+    const note = l.notes ? `, note: "${l.notes}"` : "";
+    return `- ${l.quantity} x ${l.name} (${l.option}${note}): ${currency} ${l.lineTotal.toFixed(2)}`;
+  });
+  return [
+    "Your order:",
+    ...lines,
+    `Subtotal: ${currency} ${order.totals.subtotal.toFixed(2)} (delivery fee not included yet)`,
+  ].join("\n");
+}
+
+// The same summary, given to the AI with every chat message of the session.
 function orderSummary(order: Order): string {
-  if (order.items.length === 0) return "## Current order (from the backend)\n\nThe order is empty.";
-  const lines = order.items.map(
-    (l, i) => `- #${i} ${l.quantity} x ${l.name} (${l.option}) = ${currency} ${l.lineTotal.toFixed(2)}${l.notes ? ` [notes: ${l.notes}]` : ""}`,
-  );
   return [
     "## Current order (from the backend)",
     "",
-    "Use only these amounts. The order is not placed or accepted.",
+    "When the customer asks about their order, tell them this summary. Use only these items and amounts. The order is not placed or accepted yet.",
     "",
-    ...lines,
-    `Subtotal: ${currency} ${order.totals.subtotal.toFixed(2)}. Delivery fee: not confirmed yet.`,
+    orderSummaryText(order),
   ].join("\n");
 }
 
@@ -529,7 +539,7 @@ const server = createServer(async (req, res) => {
     if (req.method !== "GET") return sendJson(res, 405, { error: "Use GET." });
     const session = getSession(url.searchParams.get("sessionId"));
     if (!session) return sendJson(res, 503, { error: FRIENDLY_ERROR });
-    return sendJson(res, 200, session);
+    return sendJson(res, 200, { ...session, summary: orderSummaryText(session.order) });
   }
 
   const isUpdate = url.pathname === "/api/order/items" && req.method === "PATCH";
@@ -553,20 +563,20 @@ const server = createServer(async (req, res) => {
     // DELETE removes a line or lowers its quantity: { sessionId, index, quantity? }
     if (isRemove) {
       const result = removeItem(session.order, fields);
-      if (result.ok) return sendJson(res, 200, { ...session, removed: result.removed });
+      if (result.ok) return sendJson(res, 200, { ...session, summary: orderSummaryText(session.order), removed: result.removed });
       return sendJson(res, result.status, { sessionId: session.sessionId, error: result.error });
     }
     // PATCH changes an existing line: { sessionId, index, quantity?, option?, notes? }
     if (isUpdate) {
       const result = updateItem(session.order, fields);
-      if (result.ok) return sendJson(res, 200, { ...session, updated: result.line });
+      if (result.ok) return sendJson(res, 200, { ...session, summary: orderSummaryText(session.order), updated: result.line });
       return sendJson(res, result.status, { sessionId: session.sessionId, error: result.error });
     }
     const result = addItem(session.order, fields);
-    if (result.ok) return sendJson(res, 200, { ...session, added: result.line });
+    if (result.ok) return sendJson(res, 200, { ...session, summary: orderSummaryText(session.order), added: result.line });
     if ("needsOption" in result) {
       const { question, options } = result;
-      return sendJson(res, 200, { ...session, needsOption: true, question, options });
+      return sendJson(res, 200, { ...session, summary: orderSummaryText(session.order), needsOption: true, question, options });
     }
     return sendJson(res, result.status, { sessionId: session.sessionId, error: result.error });
   }
