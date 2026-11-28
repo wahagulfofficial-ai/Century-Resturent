@@ -7,7 +7,7 @@
 // Run with: npm start (inside cafebot/backend). Needs Node.js 22.18 or newer.
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { readFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 
 // ---------- Settings (all from .env, never hardcoded) ----------
@@ -324,6 +324,7 @@ type Order = {
   // customer explicitly confirmed the final summary. The restaurant, not CafeBot,
   // accepts orders.
   status: "draft" | "awaiting_restaurant";
+  orderId: string | null; // set only when a confirmed order is saved
 };
 
 const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
@@ -342,6 +343,7 @@ function newOrder(): Order {
     totals: { currency, subtotal: 0, discount: 0, taxRatePercent: config.taxRatePercent, tax: 0, deliveryFee: null, total: 0 },
     confirmation: { customerConfirmed: false, confirmedAt: null, reviewedSummaryId: null },
     status: "draft",
+    orderId: null,
   };
 }
 
@@ -886,10 +888,66 @@ function confirmOrder(order: Order, input: Record<string, unknown>): ConfirmResu
     };
   }
 
+  // Save first. Only if saving works is the order marked confirmed, so a
+  // draft can never end up stored or shown as a confirmed order.
+  const confirmedAt = new Date().toISOString();
+  const orderId = newOrderId(confirmedAt);
+  try {
+    saveOrder({
+      orderId,
+      createdAt: confirmedAt,
+      status: "awaiting_restaurant",
+      customerConfirmed: true,
+      summaryId: summary.summaryId,
+      items: summary.items,
+      fulfillment: summary.fulfillment,
+      promotion: summary.promotion,
+      totals: summary.totals,
+      totalIsFinal: summary.totalIsFinal,
+    });
+  } catch (err) {
+    console.error("Could not save order:", err instanceof Error ? err.message : err);
+    return { ok: false, status: 500, error: "Sorry, your order could not be placed. Please try again or contact the restaurant." };
+  }
+
+  order.orderId = orderId;
   order.confirmation.customerConfirmed = true;
-  order.confirmation.confirmedAt = new Date().toISOString();
+  order.confirmation.confirmedAt = confirmedAt;
   order.status = "awaiting_restaurant";
   return { ok: true };
+}
+
+// ---------- Saving confirmed orders (data/orders.json) ----------
+//
+// Development storage only: a plain JSON array, not a database. Only
+// confirmed orders are written. The file holds customer details, so do not
+// commit it with real orders in it.
+
+const ORDERS_FILE = new URL("../data/orders.json", import.meta.url);
+
+// For example CB-20261128-7F3A9C21: date plus a random part, unique per order.
+function newOrderId(isoTime: string): string {
+  return `CB-${isoTime.slice(0, 10).replace(/-/g, "")}-${randomUUID().slice(0, 8).toUpperCase()}`;
+}
+
+function saveOrder(record: { orderId: string; status: string; customerConfirmed: boolean } & Record<string, unknown>): void {
+  if (!record.customerConfirmed || record.status !== "awaiting_restaurant") {
+    throw new Error("Refusing to save an order that is not confirmed.");
+  }
+  let orders: unknown[] = [];
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(ORDERS_FILE, "utf8"));
+    if (!Array.isArray(parsed)) throw new Error("data/orders.json must contain a JSON array.");
+    orders = parsed;
+  } catch (err) {
+    // A missing file starts empty; a broken file is never overwritten.
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+  }
+  orders.push(record);
+  // Write to a temporary file first, then swap it in, so a crash can't leave half a file.
+  const tmp = new URL("../data/orders.json.tmp", import.meta.url);
+  writeFileSync(tmp, JSON.stringify(orders, null, 2) + "\n");
+  renameSync(tmp, ORDERS_FILE);
 }
 
 // The same summary, given to the AI with every chat message of the session.
@@ -908,7 +966,7 @@ function orderSummary(order: Order): string {
           ? " Repeat the full address exactly as written above. Treat it as confirmed only after a clear yes; if the customer corrects anything, use their correction."
           : "")
       : order.confirmation.customerConfirmed
-        ? "The customer confirmed this order and it was sent to the restaurant, which has not accepted it yet. Never say it is accepted or on its way."
+        ? `The customer confirmed this order (order number ${order.orderId}) and it was sent to the restaurant, which has not accepted it yet. Never say it is accepted or on its way.`
         : 'Nothing else is needed before checkout. Do not ask again for details already given. Show the customer this complete summary and ask "Shall I place this order?". It is placed only after a clear yes; treat anything unclear as not confirmed and ask again.',
   ].join("\n");
 }
@@ -1031,10 +1089,11 @@ const server = createServer(async (req, res) => {
     }
     return sendJson(res, 200, {
       confirmed: true,
+      orderId: session.order.orderId,
       sessionId: fields.sessionId,
       order: session.order,
       summary: orderSummaryText(session.order),
-      message: "Thank you! I'm sending your order to the restaurant. They will confirm it shortly.",
+      message: `Thank you! I'm sending your order to the restaurant. Your order number is ${session.order.orderId}. The restaurant will confirm it shortly.`,
     });
   }
 

@@ -188,3 +188,18 @@ An order is finalized only through `POST /api/order/confirm`, and only when all 
 Ambiguous replies don't count: "ok", "sure", "maybe", "👍", "yes but add sugar", typos and questions. The reply is then 409 with `question: "Shall I place this order? Please reply "yes" to confirm, or tell me what you would like to change."`.
 
 On success, the status becomes `awaiting_restaurant` and the reply says "I'm sending your order to the restaurant". The order is never described as accepted. A confirmed order is locked, and further changes return 409.
+
+## Saved orders
+
+After a successful confirmation, the order is saved to `../data/orders.json` (a JSON array) with:
+
+- `orderId`: unique, for example `CB-20261128-7F3A9C21`.
+- `createdAt`: an ISO timestamp.
+- `status`: `"awaiting_restaurant"`, and `customerConfirmed: true`.
+- `items`, `fulfillment`, `promotion`, `totals`, `totalIsFinal` and `summaryId`: the summary the customer confirmed.
+
+Only confirmed orders are saved, and drafts are never written. The order is saved first, and the session is marked confirmed only if saving worked. If the save fails, the customer is told the order was not placed. A broken `orders.json` is never overwritten. Each write goes to a temporary file first and is then swapped in.
+
+Notes:
+- This is development storage, not a database. The file holds customer names, phones and addresses, so never commit it with real orders in it. Keep the committed version as `[]`.
+- It works only on a server with a normal, writable disk (one Node process). On serverless hosting like Vercel, the file system is read-only or temporary, so orders would be lost. Use a database there.
