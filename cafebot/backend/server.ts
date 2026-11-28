@@ -8,7 +8,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 // ---------- Settings (all from .env, never hardcoded) ----------
 
@@ -315,9 +315,15 @@ type Order = {
     deliveryFee: number | null; // null = not known yet (delivery fee not configured)
     total: number;
   };
-  confirmation: { customerConfirmed: boolean; confirmedAt: string | null };
-  // "draft" until checkout exists. The restaurant, not CafeBot, accepts orders.
-  status: "draft";
+  confirmation: {
+    customerConfirmed: boolean;
+    confirmedAt: string | null;
+    reviewedSummaryId: string | null; // the summary the customer was last shown
+  };
+  // "draft" while the customer is ordering. "awaiting_restaurant" only after the
+  // customer explicitly confirmed the final summary. The restaurant, not CafeBot,
+  // accepts orders.
+  status: "draft" | "awaiting_restaurant";
 };
 
 const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
@@ -334,7 +340,7 @@ function newOrder(): Order {
     customer: { name: null, phone: null, address: null, unit: null, deliveryInstructions: null, addressConfirmed: false, pickupTime: null },
     promotion: null,
     totals: { currency, subtotal: 0, discount: 0, taxRatePercent: config.taxRatePercent, tax: 0, deliveryFee: null, total: 0 },
-    confirmation: { customerConfirmed: false, confirmedAt: null },
+    confirmation: { customerConfirmed: false, confirmedAt: null, reviewedSummaryId: null },
     status: "draft",
   };
 }
@@ -777,6 +783,9 @@ function checkoutSummary(order: Order) {
   const c = order.customer;
   const { missing, question } = missingInfo(order);
   return {
+    // Changes whenever anything in the order changes, so a confirmation always
+    // refers to exactly the summary the customer saw.
+    summaryId: summaryId(order),
     readyForCheckout: missing.length === 0 && issues.length === 0,
     missing,
     question,
@@ -812,6 +821,77 @@ function checkoutSummary(order: Order) {
   };
 }
 
+function summaryId(order: Order): string {
+  const { items, orderType, customer, promotion, totals } = order;
+  return createHash("sha256").update(JSON.stringify({ items, orderType, customer, promotion, totals })).digest("hex").slice(0, 16);
+}
+
+// ---------- Confirmation gate ----------
+//
+// The order is finalized only when the customer's own reply is a clear yes
+// to the exact summary they reviewed. Anything else (ok, sure, maybe, a
+// thumbs up, "yes but...", a question) does not count.
+
+const CONFIRM_PHRASES = new Set([
+  "yes",
+  "yes please",
+  "confirm",
+  "confirmed",
+  "i confirm",
+  "yes confirm",
+  "yes i confirm",
+  "place the order",
+  "place my order",
+  "yes place the order",
+  "yes place my order",
+  "نعم",
+  "نعم أكد",
+  "أكد",
+  "أكد الطلب",
+  "أؤكد",
+  "تأكيد",
+  "نعم أكد الطلب",
+]);
+
+function isExplicitConfirmation(reply: string): boolean {
+  const normalized = reply
+    .toLowerCase()
+    .replace(/[.!،,]/g, " ") // allow "Yes." or "Yes, place the order!"
+    .replace(/\s+/g, " ")
+    .trim();
+  return CONFIRM_PHRASES.has(normalized);
+}
+
+type ConfirmResult = { ok: true } | { ok: false; status: number; error: string; question?: string };
+
+// { summaryId, reply }: summaryId from GET /api/order/summary, reply is the
+// customer's exact words after reviewing it.
+function confirmOrder(order: Order, input: Record<string, unknown>): ConfirmResult {
+  if (order.confirmation.customerConfirmed) return { ok: false, status: 409, error: "This order is already confirmed." };
+
+  const summary = checkoutSummary(order);
+  if (!summary.readyForCheckout) {
+    return { ok: false, status: 409, error: "The order is not ready for checkout yet.", question: summary.question ?? undefined };
+  }
+  const reshow = "Please review the updated order summary before confirming.";
+  if (order.confirmation.reviewedSummaryId !== summary.summaryId || input.summaryId !== summary.summaryId) {
+    return { ok: false, status: 409, error: "The order changed or the final summary was not shown.", question: reshow };
+  }
+  if (typeof input.reply !== "string" || !isExplicitConfirmation(input.reply)) {
+    return {
+      ok: false,
+      status: 409,
+      error: "The reply is not a clear confirmation.",
+      question: 'Shall I place this order? Please reply "yes" to confirm, or tell me what you would like to change.',
+    };
+  }
+
+  order.confirmation.customerConfirmed = true;
+  order.confirmation.confirmedAt = new Date().toISOString();
+  order.status = "awaiting_restaurant";
+  return { ok: true };
+}
+
 // The same summary, given to the AI with every chat message of the session.
 function orderSummary(order: Order): string {
   const { missing, question } = missingInfo(order);
@@ -827,7 +907,9 @@ function orderSummary(order: Order): string {
         (missing.includes("addressConfirmation")
           ? " Repeat the full address exactly as written above. Treat it as confirmed only after a clear yes; if the customer corrects anything, use their correction."
           : "")
-      : "Nothing else is needed before checkout. Do not ask again for details already given. Before checkout, show the customer this complete summary and ask them to confirm it.",
+      : order.confirmation.customerConfirmed
+        ? "The customer confirmed this order and it was sent to the restaurant, which has not accepted it yet. Never say it is accepted or on its way."
+        : 'Nothing else is needed before checkout. Do not ask again for details already given. Show the customer this complete summary and ask "Shall I place this order?". It is placed only after a clear yes; treat anything unclear as not confirmed and ask again.',
   ].join("\n");
 }
 
@@ -893,7 +975,7 @@ const server = createServer(async (req, res) => {
   }
 
   const url = new URL(req.url ?? "/", "http://localhost");
-  const routes = ["/api/chat", "/api/order", "/api/order/summary", "/api/order/items", "/api/order/pickup", "/api/order/delivery"];
+  const routes = ["/api/chat", "/api/order", "/api/order/summary", "/api/order/items", "/api/order/pickup", "/api/order/delivery", "/api/order/confirm"];
   if (!routes.includes(url.pathname)) return sendJson(res, 404, { error: "Not found." });
   if (req.method === "OPTIONS") {
     res.writeHead(204);
@@ -910,7 +992,10 @@ const server = createServer(async (req, res) => {
     if (req.method !== "GET") return sendJson(res, 405, { error: "Use GET." });
     const session = getSession(url.searchParams.get("sessionId"));
     if (!session) return sendJson(res, 503, { error: FRIENDLY_ERROR });
-    return sendJson(res, 200, { sessionId: session.sessionId, ...checkoutSummary(session.order) });
+    const summary = checkoutSummary(session.order);
+    // Remember which summary was shown, so only that exact order can be confirmed.
+    if (summary.readyForCheckout) session.order.confirmation.reviewedSummaryId = summary.summaryId;
+    return sendJson(res, 200, { sessionId: session.sessionId, ...summary });
   }
 
   // GET /api/order?sessionId=... shows the current order.
@@ -934,6 +1019,30 @@ const server = createServer(async (req, res) => {
   }
   if (typeof body !== "object" || body === null) return sendJson(res, 400, { error: "Request body must be a JSON object." });
   const fields = body as Record<string, unknown>;
+
+  // POST /api/order/confirm { sessionId, summaryId, reply } is the only way to finalize an order.
+  if (url.pathname === "/api/order/confirm") {
+    const session = typeof fields.sessionId === "string" ? sessions.get(fields.sessionId) : undefined;
+    if (!session) return sendJson(res, 404, { error: "Order not found. Please start again." });
+    session.lastSeen = Date.now();
+    const result = confirmOrder(session.order, fields);
+    if (!result.ok) {
+      return sendJson(res, result.status, { confirmed: false, error: result.error, question: result.question ?? null });
+    }
+    return sendJson(res, 200, {
+      confirmed: true,
+      sessionId: fields.sessionId,
+      order: session.order,
+      summary: orderSummaryText(session.order),
+      message: "Thank you! I'm sending your order to the restaurant. They will confirm it shortly.",
+    });
+  }
+
+  // A confirmed order is locked: no more changes.
+  const existing = typeof fields.sessionId === "string" ? sessions.get(fields.sessionId) : undefined;
+  if (existing?.order.confirmation.customerConfirmed && url.pathname !== "/api/chat") {
+    return sendJson(res, 409, { error: "This order is already confirmed and can't be changed. Please contact the restaurant." });
+  }
 
   // POST /api/order/items adds one menu item: { sessionId?, itemId, option?, quantity?, notes? }
   // POST /api/order/pickup chooses pickup and stores { sessionId, name?, pickupTime? }

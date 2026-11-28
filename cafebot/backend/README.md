@@ -172,3 +172,19 @@ Invalid or negative values are ignored, and an error is logged. Add both setting
 - `text`: the same summary as readable text, for the chat.
 
 When nothing is missing, the AI is told to show this summary and ask the customer to confirm it before checkout.
+
+## Confirmation gate
+
+An order is finalized only through `POST /api/order/confirm`, and only when all of these are true:
+
+1. The order is ready for checkout: nothing is missing and there are no menu issues.
+2. The customer was shown the final summary (`GET /api/order/summary`), and the `summaryId` sent matches it. Any change to the order gives a new `summaryId`, so a changed order has to be reviewed again.
+3. `reply`, the customer's exact words, is a clear yes. For example: "yes", "yes please", "confirm", "I confirm", "place my order", "نعم", "أكد الطلب". Punctuation is ignored.
+
+```json
+{ "sessionId": "...", "summaryId": "...", "reply": "Yes, place the order" }
+```
+
+Ambiguous replies don't count: "ok", "sure", "maybe", "👍", "yes but add sugar", typos and questions. The reply is then 409 with `question: "Shall I place this order? Please reply "yes" to confirm, or tell me what you would like to change."`.
+
+On success, the status becomes `awaiting_restaurant` and the reply says "I'm sending your order to the restaurant". The order is never described as accepted. A confirmed order is locked, and further changes return 409.
