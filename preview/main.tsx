@@ -2,6 +2,7 @@
 // It reuses the real app components and routes between them with the URL hash.
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Checkout } from "@/components/Checkout";
 import { Home } from "@/components/Home";
 import { MenuBrowser } from "@/components/MenuBrowser";
 import { Shell } from "@/components/Shell";
@@ -14,7 +15,7 @@ function parse() {
   const [path, anchor] = raw.split("#");
   const parts = path.split("/").filter(Boolean);
   const locale: Locale = parts[0] === "ar" ? "ar" : "en";
-  const page = parts[1] === "menu" ? "/menu" : "";
+  const page = parts[1] === "menu" ? "/menu" : parts[1] === "checkout" ? "/checkout" : "";
   return { locale, page, anchor };
 }
 
@@ -40,7 +41,7 @@ function App() {
 
   return (
     <Shell key={route.locale + route.page} locale={route.locale} path={route.page}>
-      {route.page === "/menu" ? <MenuBrowser locale={route.locale} /> : <Home locale={route.locale} />}
+      {route.page === "/menu" ? <MenuBrowser locale={route.locale} /> : route.page === "/checkout" ? <Checkout locale={route.locale} /> : <Home locale={route.locale} />}
     </Shell>
   );
 }

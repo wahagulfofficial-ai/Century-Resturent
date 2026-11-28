@@ -36,7 +36,9 @@ export const restaurant = {
   geo: { lat: 25.2847833, lng: 51.5093414 },
   mapsUrl: "https://www.google.com/maps?q=25.2847833,51.5093414",
   phone: { value: null, status: "unverified" } as Setting<string>,
-  whatsapp: { value: null, status: "unverified" } as Setting<string>,
+  // Given by the owner in the project thread on 28 Nov 2026. Used for WhatsApp
+  // ordering; NEXT_PUBLIC_WHATSAPP_NUMBER overrides it without a code change.
+  whatsapp: { value: "+974 3315 7690", status: "verified", source: "Owner, 28 Nov 2026" } as Setting<string>,
   openingHours: { value: null, status: "unverified" } as Setting<string>,
   deliveryPolicy: {
     value: null,

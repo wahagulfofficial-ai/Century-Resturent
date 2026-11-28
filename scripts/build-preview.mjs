@@ -19,7 +19,11 @@ const result = await build({
   format: "iife",
   target: "es2020",
   jsx: "automatic",
-  define: { "process.env.NODE_ENV": '"production"' },
+  define: {
+    "process.env.NODE_ENV": '"production"',
+    "process.env.NEXT_PUBLIC_WHATSAPP_NUMBER": JSON.stringify(process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? ""),
+    "process.env.NEXT_PUBLIC_DELIVERY_FEE": JSON.stringify(process.env.NEXT_PUBLIC_DELIVERY_FEE ?? ""),
+  },
   alias: { "next/link": resolve(root, "preview/next-link-shim.tsx"), "next/image": resolve(root, "preview/next-image-shim.tsx"), "@": resolve(root, "src") },
   logLevel: "warning",
 });
