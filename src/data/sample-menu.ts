@@ -26,7 +26,18 @@ export type CategoryIcon =
   | "fish"
   | "grill"
   | "veg"
-  | "chinese";
+  | "chinese"
+  | "egg"
+  | "dinner";
+
+/** A photo the restaurant posted or printed itself. See src/data/photos.ts. */
+export interface Img {
+  src: string;
+  alt: L10n;
+  credit: string;
+  /** "poster" images are tall flyers, shown whole instead of cropped. */
+  kind?: "photo" | "poster";
+}
 
 export interface Category {
   id: string;
@@ -35,6 +46,7 @@ export interface Category {
   blurb: L10n;
   icon: CategoryIcon;
   tone: CategoryTone;
+  image?: Img;
 }
 
 export interface Variation {
@@ -66,6 +78,7 @@ export interface MenuItem {
   spicy?: boolean;
   veg?: boolean;
   featured?: boolean;
+  image?: Img;
   /** Which flyer photo the name and price were read from. */
   source: string;
   isSample: true;
@@ -78,8 +91,11 @@ export interface Offer {
   title: L10n;
   subtitle: L10n;
   tone: CategoryTone;
+  poster?: Img;
   source: string;
 }
+
+import { photos } from "./photos";
 
 export const qar = (qr: number) => Math.round(qr * 100);
 
@@ -98,6 +114,7 @@ export const categories: Category[] = [
     blurb: { en: "Dosa, idly, vada and more", ar: "دوسا، إدلي، وادا والمزيد" },
     icon: "breakfast",
     tone: "gold",
+    image: photos.dosa,
   },
   {
     id: "c-bread",
@@ -154,6 +171,7 @@ export const categories: Category[] = [
     blurb: { en: "Century Special BBQ and shawarma", ar: "مشاوي سنشري الخاصة والشاورما" },
     icon: "grill",
     tone: "charcoal",
+    image: photos.posterPriceList,
   },
   {
     id: "c-veg",
@@ -171,13 +189,29 @@ export const categories: Category[] = [
     icon: "chinese",
     tone: "red",
   },
+  {
+    id: "c-dinner",
+    slug: "daily-dinner-specials",
+    name: { en: "Daily Dinner Specials", ar: "عروض العشاء اليومية" },
+    blurb: { en: "Kappa biryani, pothichoru, kothu porotta", ar: "برياني كابا، بوتيشورو، كوتو براتا" },
+    icon: "dinner",
+    tone: "leaf",
+  },
+  {
+    id: "c-egg",
+    slug: "egg",
+    name: { en: "Egg Dishes", ar: "أطباق البيض" },
+    blurb: { en: "Egg curry, roast and burji", ar: "كاري بيض، روست وبرجي" },
+    icon: "egg",
+    tone: "gold",
+  },
 ];
 
 export const menuItems: MenuItem[] = [
   // Breakfast, from 5.png (printed menu, Mar 2024)
-  { id: "i-idly-set", slug: "idly-set", categoryId: "c-breakfast", name: { en: "Idly Set", ar: "طقم إدلي" }, price: qar(5), availability: "available", veg: true, featured: true, source: "5.png", ...sample },
+  { id: "i-idly-set", slug: "idly-set", categoryId: "c-breakfast", name: { en: "Idly Set", ar: "طقم إدلي" }, price: qar(5), image: photos.idly, availability: "available", veg: true, featured: true, source: "5.png", ...sample },
   { id: "i-vada-set", slug: "vada-set", categoryId: "c-breakfast", name: { en: "Vada Set", ar: "طقم وادا" }, price: qar(5), availability: "available", veg: true, source: "5.png", ...sample },
-  { id: "i-masala-dosa", slug: "masala-dosa", categoryId: "c-breakfast", name: { en: "Masala Dosa", ar: "مسالا دوسا" }, price: qar(5), availability: "available", veg: true, featured: true, source: "5.png", ...sample },
+  { id: "i-masala-dosa", slug: "masala-dosa", categoryId: "c-breakfast", name: { en: "Masala Dosa", ar: "مسالا دوسا" }, price: qar(5), image: photos.dosa, availability: "available", veg: true, featured: true, source: "5.png", ...sample },
   { id: "i-poori-baji", slug: "poori-baji", categoryId: "c-breakfast", name: { en: "Poori Baji", ar: "بوري باجي" }, price: qar(5), availability: "sold_out", veg: true, source: "5.png", ...sample },
 
   // Bread basket, from 5.png
@@ -187,6 +221,7 @@ export const menuItems: MenuItem[] = [
   {
     id: "i-paal-parotta", slug: "paal-parotta", categoryId: "c-bread",
     name: { en: "Paal Parotta", ar: "بال براتا" },
+    image: photos.posterPaalParotta,
     description: { en: "Soft parotta in milk, served with chicken or beef", ar: "براتا طرية بالحليب، تقدم مع الدجاج أو اللحم" },
     price: qar(15),
     variations: [
@@ -222,6 +257,7 @@ export const menuItems: MenuItem[] = [
   {
     id: "i-ghee-rice-ckn-fry", slug: "ghee-rice-kerala-live-chicken-fry", categoryId: "c-biryani",
     name: { en: "Ghee Rice with Kerala Live Chicken Fry", ar: "أرز بالسمن مع دجاج مقلي على طريقة كيرالا" },
+    image: photos.posterGheeRice,
     price: qar(14), availability: "available", spicy: true, featured: true, source: "3.png (wall poster, \"Everyday Special\")", ...sample,
   },
 
@@ -235,6 +271,7 @@ export const menuItems: MenuItem[] = [
   {
     id: "i-bbq-chicken", slug: "bbq-chicken", categoryId: "c-grill",
     name: { en: "BBQ Chicken", ar: "دجاج مشوي باربكيو" },
+    image: photos.posterPriceList,
     price: qar(14),
     variations: [
       { id: "v-bbq-half", name: { en: "Half", ar: "نصف" }, price: qar(14) },
@@ -245,8 +282,10 @@ export const menuItems: MenuItem[] = [
   {
     id: "i-shawarma", slug: "chicken-shawarma", categoryId: "c-grill",
     name: { en: "Shawarma", ar: "شاورما" },
-    price: qar(12),
+    image: photos.posterPriceList,
+    price: qar(5),
     variations: [
+      { id: "v-sh-small", name: { en: "Small", ar: "صغير" }, price: qar(5) },
       { id: "v-sh-medium", name: { en: "Medium", ar: "وسط" }, price: qar(12) },
       { id: "v-sh-plate", name: { en: "Plate", ar: "صحن" }, price: qar(15) },
     ],
@@ -255,6 +294,7 @@ export const menuItems: MenuItem[] = [
   {
     id: "i-loaded-fries", slug: "loaded-fries-chicken", categoryId: "c-grill",
     name: { en: "Loaded Fries with Chicken", ar: "بطاطس محملة بالدجاج" },
+    image: photos.posterLoadedFries,
     price: qar(15), availability: "available", featured: true, source: "3.png (wall poster)", ...sample,
   },
 
@@ -267,6 +307,107 @@ export const menuItems: MenuItem[] = [
   { id: "i-fried-rice", slug: "fried-rice", categoryId: "c-chinese", name: { en: "Fried Rice", ar: "أرز مقلي" }, price: null, availability: "available", source: "2.png (no price shown)", ...sample },
   { id: "i-noodles", slug: "noodles", categoryId: "c-chinese", name: { en: "Noodles", ar: "نودلز" }, price: null, availability: "available", source: "2.png (no price shown)", ...sample },
   { id: "i-chicken-manchurian", slug: "chicken-manchurian", categoryId: "c-chinese", name: { en: "Chicken Manchurian", ar: "دجاج منشوريان" }, price: null, availability: "available", spicy: true, source: "2.png (no price shown)", ...sample },
+
+  // ---- Added from the numbered printed menu (5.png, 6.png, 7.png; photos taken Mar 2024) ----
+  // These prices are from 2024 and may be out of date. The Feb 2026 flyer (2.png) is newer
+  // where the two overlap, so its prices are kept above.
+  ...([
+    ["ghee-roast", "c-breakfast", "Ghee Roast", "غي روست", 5, { veg: true }],
+    ["dosa-set", "c-breakfast", "Dosa Set", "طقم دوسا", 5, { veg: true }],
+    ["sadha-dosa", "c-breakfast", "Sadha Dosa", "دوسا عادي", 4, { veg: true }],
+    ["onion-dosa", "c-breakfast", "Onion Dosa", "دوسا بالبصل", 6, { veg: true }],
+    ["uthappam", "c-breakfast", "Uthappam", "أوتابام", 5, { veg: true }],
+    ["egg-dosa", "c-breakfast", "Egg Dosa", "دوسا بالبيض", 6, {}],
+    ["uppuma-set", "c-breakfast", "Uppuma Set", "طقم أوبوما", 4, { veg: true }],
+    ["egg-onion-uthappam", "c-breakfast", "Egg Onion Uthappam", "أوتابام بالبصل والبيض", 6, {}],
+
+    ["wheat-porotta", "c-bread", "Wheat Porotta", "براتا القمح", 2, { veg: true }],
+    ["idiyappam", "c-bread", "Idiyappam", "إديابام", 1, { veg: true }],
+    ["puttu", "c-bread", "Puttu", "بوتو", 1, { veg: true }],
+    ["tandoori-roti", "c-bread", "Tandoori Roti", "روتي تندوري", 1, { veg: true }],
+    ["butter-nan", "c-bread", "Butter Nan", "نان بالزبدة", 3, { veg: true }],
+    ["kashmiri-butter-nan", "c-bread", "Kashmiri Butter Nan", "نان كشميري بالزبدة", 4, { veg: true }],
+    ["garlic-butter-nan", "c-bread", "Garlic Butter Nan", "نان بالثوم والزبدة", 4, { veg: true }],
+    ["ceylon-parotta", "c-bread", "Ceylon Parotta", "براتا سيلاني", 3, {}],
+
+    ["chicken-stew", "c-chicken", "Chicken Stew", "يخنة دجاج", 10, {}],
+    ["thalassery-chicken", "c-chicken", "Thalassery Chicken", "دجاج تالاشيري", 10, { spicy: true }],
+    ["coconut-chicken-curry", "c-chicken", "Coconut Chicken Curry", "كاري دجاج بجوز الهند", 10, {}],
+    ["malabar-kozhi-curry", "c-chicken", "Malabar Kozhi Curry", "كاري دجاج مالابار", 10, { spicy: true }],
+    ["century-chicken", "c-chicken", "Century Chicken", "دجاج سنشري", 10, {}],
+    ["chicken-dry-fry", "c-chicken", "Chicken Dry Fry", "دجاج مقلي جاف", 8, { spicy: true }],
+    ["chicken-kuruma", "c-chicken", "Chicken Kuruma", "دجاج كورما", 10, {}],
+    ["chicken-chatti-curry", "c-chicken", "Chicken Chatti Curry", "كاري دجاج شاتي", 15, { spicy: true }],
+
+    ["beef-chilly", "c-beef", "Beef Chilly", "لحم بقري بالفلفل الحار", 12, { spicy: true }],
+    ["beef-coconut-fry", "c-beef", "Beef Coconut Fry", "لحم بقري مقلي بجوز الهند", 10, { spicy: true }],
+    ["beef-kuruma", "c-beef", "Beef Kuruma", "لحم بقري كورما", 12, {}],
+
+    ["mutton-masala", "c-mutton", "Mutton Masala", "لحم غنم مسالا", 12, { spicy: true }],
+    ["mutton-pepper-curry", "c-mutton", "Mutton Pepper Curry", "كاري لحم غنم بالفلفل", 12, { spicy: true }],
+    ["mutton-rogan-josh", "c-mutton", "Mutton Rogan Josh", "لحم غنم روغان جوش", 14, {}],
+    ["mutton-liver-roast", "c-mutton", "Mutton Liver Roast", "روست كبدة غنم", 10, {}],
+
+    ["fish-mappas", "c-fish", "Fish Mappas", "سمك مباس", 10, {}],
+    ["fish-coconut", "c-fish", "Fish Coconut", "سمك بجوز الهند", 10, {}],
+    ["fish-chatti-curry", "c-fish", "Fish Chatti Curry", "كاري سمك شاتي", 12, { spicy: true }],
+    ["mathi-curry", "c-fish", "Mathi Curry", "كاري سردين", 5, { spicy: true }],
+    ["fish-pollichathu", "c-fish", "Fish Pollichathu", "سمك بوليشاتو", null, {}],
+
+    ["kappa-biryani", "c-dinner", "Kappa Biryani", "برياني كابا", 10, {}],
+    ["irachi-puttu", "c-dinner", "Irachi Puttu", "بوتو باللحم", 10, {}],
+    ["kappa-mathi-curry", "c-dinner", "Kappa and Mathi Curry", "كابا مع كاري سردين", 10, { spicy: true }],
+    ["kothu-porotta", "c-dinner", "Kothu Porotta", "كوتو براتا", 10, {}],
+    ["pothichoru", "c-dinner", "Pothichoru", "بوتيشورو", 14, {}],
+    ["kudukkachi-biryani", "c-dinner", "Kudukkachi Biryani", "برياني كودوكاتشي", 12, {}],
+    ["ambur-mutton-biryani", "c-dinner", "Ambur Mutton Biryani", "برياني أمبور باللحم", 18, {}],
+
+    ["egg-curry", "c-egg", "Egg Curry", "كاري بيض", 3, {}],
+    ["egg-roast", "c-egg", "Egg Roast", "روست بيض", 4, { spicy: true }],
+    ["egg-kuruma", "c-egg", "Egg Kuruma", "بيض كورما", 4, {}],
+    ["double-omlet", "c-egg", "Double Omlet", "أومليت مزدوج", 4, {}],
+    ["egg-burji", "c-egg", "Egg Burji", "بيض برجي", 5, {}],
+    ["moog-dal", "c-veg", "Moog Dal", "دال مونغ", 3, { veg: true }],
+
+    ["chicken-tikka", "c-grill", "Chicken Tikka", "تكا دجاج", 15, {}],
+    ["chicken-malai-tikka", "c-grill", "Chicken Malai Tikka", "تكا دجاج مالاي", 16, {}],
+    ["beef-seek-kabab", "c-grill", "Beef Seek Kabab", "كباب سيخ لحم بقري", 15, {}],
+    ["paneer-tikka", "c-grill", "Paneer Tikka", "تكا بانير", 14, { veg: true }],
+    ["fish-tikka", "c-grill", "Fish Tikka", "تكا سمك", 18, {}],
+    ["century-mix-grill-platter", "c-grill", "Century Special Mix Grill Platter", "طبق مشاوي سنشري المشكل", 60, {}],
+  ] as const).map(([slug, categoryId, en, ar, price, flags]): MenuItem => ({
+    id: `i-${slug}`,
+    slug,
+    categoryId,
+    name: { en, ar },
+    price: price === null ? null : qar(price),
+    availability: "available",
+    ...flags,
+    source: price === null ? "Printed menu, Mar 2024 (\"as per size\", no fixed price)" : "Printed menu, Mar 2024",
+    ...sample,
+  })),
+
+  // Half / full grills, from flyer 1.png (undated) and printed menu 7.png
+  {
+    id: "i-grilled-chicken", slug: "grilled-chicken", categoryId: "c-grill",
+    name: { en: "Grilled Chicken", ar: "دجاج مشوي" },
+    price: qar(12),
+    variations: [
+      { id: "v-gc-half", name: { en: "Half", ar: "نصف" }, price: qar(12) },
+      { id: "v-gc-full", name: { en: "Full", ar: "كامل" }, price: qar(24) },
+    ],
+    availability: "available", source: "1.png flyer (half also 12 QR on 3.png poster)", ...sample,
+  },
+  {
+    id: "i-tandoori-chicken", slug: "tandoori-chicken", categoryId: "c-grill",
+    name: { en: "Tandoori Chicken", ar: "دجاج تندوري" },
+    price: qar(14),
+    variations: [
+      { id: "v-tc-half", name: { en: "Half", ar: "نصف" }, price: qar(14) },
+      { id: "v-tc-full", name: { en: "Full", ar: "كامل" }, price: qar(28) },
+    ],
+    availability: "available", spicy: true, source: "1.png flyer and printed menu, Mar 2024", ...sample,
+  },
 ];
 
 /** Offers as they appear on the restaurant's wall posters (3.png). Prices unconfirmed. */
@@ -275,19 +416,19 @@ export const offers: Offer[] = [
     id: "o-ghee-rice", itemId: "i-ghee-rice-ckn-fry",
     title: { en: "Everyday Special", ar: "عرض كل يوم" },
     subtitle: { en: "Ghee Rice with Kerala Live Chicken Fry", ar: "أرز بالسمن مع دجاج مقلي على طريقة كيرالا" },
-    tone: "red", source: "3.png",
+    tone: "red", poster: photos.posterGheeRice, source: "3.png",
   },
   {
     id: "o-paal-parotta", itemId: "i-paal-parotta",
     title: { en: "Paal Parotta", ar: "بال براتا" },
     subtitle: { en: "Soft parotta in milk, with chicken or beef", ar: "براتا طرية بالحليب مع الدجاج أو اللحم" },
-    tone: "gold", source: "3.png",
+    tone: "gold", poster: photos.posterPaalParotta, source: "3.png",
   },
   {
     id: "o-loaded-fries", itemId: "i-loaded-fries",
     title: { en: "Loaded Fries", ar: "بطاطس محملة" },
     subtitle: { en: "Crispy fries loaded with chicken", ar: "بطاطس مقرمشة محملة بالدجاج" },
-    tone: "charcoal", source: "3.png",
+    tone: "charcoal", poster: photos.posterLoadedFries, source: "3.png",
   },
 ];
 

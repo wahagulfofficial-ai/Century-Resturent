@@ -63,7 +63,7 @@ export function DishCard({ item, locale, layout = "grid" }: { item: MenuItem; lo
           className={`group flex h-full flex-col overflow-hidden rounded-3xl bg-white shadow-card transition-shadow hover:shadow-lift ${soldOut ? "opacity-60" : ""}`}
         >
           <button type="button" onClick={() => orderable && setOpen(true)} className="relative block text-start" tabIndex={-1} aria-hidden>
-            <Photo icon={cat.icon} tone={cat.tone} label={d.preview.photo} className="aspect-[4/3] transition duration-500 group-hover:scale-[1.03]" />
+            <Photo icon={cat.icon} tone={cat.tone} label={d.preview.photo} image={item.image} locale={locale} className="aspect-[4/3] transition duration-500 group-hover:scale-[1.03]" />
             {soldOut && <span className="absolute end-3 top-3 rounded-full bg-century-charcoal px-3 py-1 text-xs font-semibold text-white">{d.menu.soldOut}</span>}
           </button>
           <div className="flex flex-1 flex-col p-4">
@@ -81,7 +81,7 @@ export function DishCard({ item, locale, layout = "grid" }: { item: MenuItem; lo
       ) : (
         <article className={`flex gap-4 rounded-3xl bg-white p-3 shadow-card transition hover:shadow-lift ${soldOut ? "opacity-60" : ""}`}>
           <button type="button" onClick={() => orderable && setOpen(true)} className="relative shrink-0" tabIndex={-1} aria-hidden>
-            <Photo icon={cat.icon} tone={cat.tone} label={d.preview.photo} className="h-28 w-28 rounded-2xl sm:h-32 sm:w-32" size="sm" />
+            <Photo icon={cat.icon} tone={cat.tone} label={d.preview.photo} image={item.image} locale={locale} sizes="128px" className="h-28 w-28 rounded-2xl sm:h-32 sm:w-32" size="sm" />
           </button>
           <div className="flex min-w-0 flex-1 flex-col py-1">
             <div className="flex items-start justify-between gap-2">

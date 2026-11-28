@@ -72,7 +72,7 @@ export function CartDrawer({ locale }: { locale: Locale }) {
                           exit={{ opacity: 0, x: rtl ? -40 : 40 }}
                           className="flex gap-3 rounded-2xl bg-white p-3 shadow-card"
                         >
-                          <Photo icon={cat.icon} tone={cat.tone} label={d.preview.photo} className="h-16 w-16 shrink-0 rounded-xl" size="sm" />
+                          <Photo icon={cat.icon} tone={cat.tone} label={d.preview.photo} image={item.image} locale={locale} sizes="64px" className="h-16 w-16 shrink-0 rounded-xl" size="sm" />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-start justify-between gap-2">
                               <p className="font-semibold leading-snug">{t(item.name, locale)}</p>

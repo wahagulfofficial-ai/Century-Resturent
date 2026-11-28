@@ -20,11 +20,17 @@ const result = await build({
   target: "es2020",
   jsx: "automatic",
   define: { "process.env.NODE_ENV": '"production"' },
-  alias: { "next/link": resolve(root, "preview/next-link-shim.tsx"), "@": resolve(root, "src") },
+  alias: { "next/link": resolve(root, "preview/next-link-shim.tsx"), "next/image": resolve(root, "preview/next-image-shim.tsx"), "@": resolve(root, "src") },
   logLevel: "warning",
 });
 
-const js = result.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
+// Inline every /images/... file as a data URI so the preview is one file.
+const js = result.outputFiles[0].text
+  .replace(/"\/images\/([\w.-]+\.jpg)"/g, (_, name) => {
+    const b64 = readFileSync(resolve(root, "public/images", name)).toString("base64");
+    return `"data:image/jpeg;base64,${b64}"`;
+  })
+  .replace(/<\/script/gi, "<\\/script");
 const css = readFileSync(resolve(dist, "app.css"), "utf8");
 
 const html = `<!doctype html>

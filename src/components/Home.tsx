@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, CalendarDays, ChefHat, Clock, Flame, Images, MapPin, Navigation, Phone, Sparkles, UtensilsCrossed } from "lucide-react";
 import { categories, featuredItems, getCategory, getItem, menuItems, offers, type Locale } from "@/data/sample-menu";
+import { photos } from "@/data/photos";
 import { restaurant } from "@/data/restaurant";
 import { formatPrice, getDict, t } from "@/lib/i18n";
 import { DishCard } from "./DishCard";
@@ -33,7 +34,7 @@ function SectionHead({ title, sub, eyebrow, light }: { title: string; sub?: stri
 
 function Hero({ locale }: { locale: Locale }) {
   const d = getDict(locale);
-  const pp = getItem("i-paal-parotta")!;
+  const pp = getItem("i-masala-dosa")!;
   const bbq = getItem("i-bbq-chicken")!;
   return (
     <section className="relative overflow-hidden bg-century-charcoal text-white">
@@ -84,7 +85,7 @@ function Hero({ locale }: { locale: Locale }) {
           <div className="relative aspect-square">
             <div className="absolute inset-[6%] rounded-full border border-century-gold/25" />
             <div className="absolute inset-[12%] overflow-hidden rounded-full shadow-[0_30px_80px_-20px_rgba(0,0,0,.8)]">
-              <Photo icon="bread" tone="red" label={d.preview.photo} className="h-full w-full" size="lg" />
+              <Photo icon="breakfast" tone="red" label={d.preview.photo} image={photos.dosa} locale={locale} sizes="(max-width: 1024px) 80vw, 420px" className="h-full w-full" size="lg" />
             </div>
             <FloatCard className="start-0 top-[14%]" title={t(pp.name, locale)} price={formatPrice(pp.price!, locale)} icon={<ChefHat size={18} />} unconfirmed={d.preview.unconfirmed} />
             <FloatCard className="bottom-[10%] end-0" title={t(bbq.name, locale)} price={formatPrice(bbq.price!, locale)} icon={<Flame size={18} />} unconfirmed={d.preview.unconfirmed} />
@@ -119,13 +120,13 @@ function Categories({ locale }: { locale: Locale }) {
           <SeeAll locale={locale} />
         </Reveal>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-6">
         {categories.map((c, i) => {
           const n = menuItems.filter((m) => m.categoryId === c.id).length;
           return (
-            <Reveal key={c.id} delay={(i % 5) * 0.05}>
+            <Reveal key={c.id} delay={(i % 6) * 0.05}>
               <Link href={`/${locale}/menu#${c.slug}`} className="group block overflow-hidden rounded-3xl bg-white shadow-card transition hover:-translate-y-1 hover:shadow-lift">
-                <Photo icon={c.icon} tone={c.tone} label={d.preview.photo} className="aspect-[5/4]" size="sm" />
+                <Photo icon={c.icon} tone={c.tone} label={d.preview.photo} image={c.image} locale={locale} sizes="(max-width: 640px) 50vw, 240px" className="aspect-[5/4]" size="sm" />
                 <div className="p-4">
                   <h3 className="font-display text-[17px] font-semibold leading-tight text-century-charcoal group-hover:text-century-red">{t(c.name, locale)}</h3>
                   <p className="mt-1 text-xs text-century-ink/55">{t(c.blurb, locale)}</p>
@@ -195,7 +196,7 @@ function Offers({ locale }: { locale: Locale }) {
                     <span className="text-xs opacity-70">{item.variations ? d.menu.from : ""}</span>
                     <p className="font-display text-4xl font-bold">{formatPrice(item.variations ? Math.min(...item.variations.map((v) => v.price)) : item.price!, locale)}</p>
                   </div>
-                  <Photo icon={cat.icon} tone={o.tone === "gold" ? "red" : "gold"} label={d.preview.photo} className="h-32 w-32 shrink-0 rounded-full ring-4 ring-white/20" size="sm" />
+                  <Photo icon={cat.icon} tone={o.tone === "gold" ? "red" : "gold"} label={d.preview.photo} image={o.poster} locale={locale} sizes="160px" className="h-44 w-32 shrink-0 rounded-2xl shadow-lift ring-4 ring-white/20" size="sm" />
                 </div>
               </article>
             </Reveal>
@@ -246,13 +247,22 @@ function About({ locale }: { locale: Locale }) {
       </Reveal>
       <Reveal delay={0.1}>
         <div className="grid grid-cols-3 gap-3" aria-label={d.sections.gallery}>
-          {(["biryani", "fish", "breakfast", "grill", "bread", "chicken"] as const).map((icon, i) => (
-            <Photo key={icon} icon={icon} tone={(["gold", "leaf", "red", "charcoal", "red", "gold"] as const)[i]} label={d.preview.photo} size="sm" className={`rounded-2xl ${i % 4 === 0 ? "aspect-[3/4]" : "aspect-square"}`} />
+          {[photos.dosa, photos.posterPaalParotta, photos.idly, photos.posterGheeRice, photos.posterPriceList, photos.posterLoadedFries].map((img, i) => (
+            <Photo
+              key={img.src}
+              icon="breakfast"
+              tone="gold"
+              label=""
+              image={img}
+              locale={locale}
+              sizes="(max-width: 1024px) 33vw, 200px"
+              className={`rounded-2xl ${i % 2 === 0 ? "aspect-[3/4]" : "aspect-[5/7]"}`}
+            />
           ))}
         </div>
         <p className="mt-3 flex items-center gap-2 text-xs text-century-ink/55">
           <Images size={14} />
-          {d.gallery.pending}
+          {d.gallery.note}
         </p>
       </Reveal>
     </section>

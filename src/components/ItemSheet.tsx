@@ -58,7 +58,7 @@ export function ItemSheet({ item, locale, onClose }: { item: MenuItem; locale: L
         className="relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-lift sm:max-w-lg sm:rounded-3xl"
       >
         <div className="relative">
-          <Photo icon={cat.icon} tone={cat.tone} label={d.preview.photo} className="h-48 sm:h-56" size="lg" />
+          <Photo icon={cat.icon} tone={cat.tone} label={d.preview.photo} image={item.image} locale={locale} sizes="(max-width: 640px) 100vw, 512px" className="h-48 sm:h-56" size="lg" />
           <button
             ref={closeRef}
             onClick={onClose}

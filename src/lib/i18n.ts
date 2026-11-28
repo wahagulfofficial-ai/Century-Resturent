@@ -57,7 +57,10 @@ const en = {
     body: "Century Restaurant serves Kerala and South Indian food, with Indian, Chinese and Arabic grills, in Bin Mahmoud, Doha.",
     pending: "The restaurant's own story and photos will go here once the owner supplies them.",
   },
-  gallery: { pending: "Restaurant-owned photos will appear here. We never use another restaurant's images." },
+  gallery: {
+    pending: "Restaurant-owned photos will appear here. We never use another restaurant's images.",
+    note: "Photos posted by Century Restaurants on Google Maps, and the posters in the restaurant. The owner still needs to confirm the photo rights.",
+  },
   location: {
     address: "Address",
     hours: "Opening hours",
@@ -84,6 +87,9 @@ const en = {
     spicy: "Spicy",
     source: "Source",
     dishes: (n: number) => `${n} dish${n === 1 ? "" : "es"}`,
+    printedTitle: "The printed menus",
+    printedSub: "Photos of Century's own menus and flyers, newest first. The dishes above were read from these, so tap one to check a price.",
+    open: "Open",
   },
   sheet: {
     choose: "Choose one",
@@ -155,7 +161,10 @@ const ar: Dict = {
     body: "يقدم مطعم سنشري أطباق كيرالا وجنوب الهند، مع مشاويات هندية وصينية وعربية، في بن محمود بالدوحة.",
     pending: "ستظهر هنا قصة المطعم وصوره عندما يزودنا بها المالك.",
   },
-  gallery: { pending: "ستظهر هنا صور المطعم الخاصة. لا نستخدم أبداً صور مطاعم أخرى." },
+  gallery: {
+    pending: "ستظهر هنا صور المطعم الخاصة. لا نستخدم أبداً صور مطاعم أخرى.",
+    note: "صور نشرها حساب سنشري على خرائط جوجل، وملصقات المطعم. ما زال على المالك تأكيد حقوق الصور.",
+  },
   location: {
     address: "العنوان",
     hours: "ساعات العمل",
@@ -182,6 +191,9 @@ const ar: Dict = {
     spicy: "حار",
     source: "المصدر",
     dishes: (n: number) => `${n} ${n === 1 ? "طبق" : "أطباق"}`,
+    printedTitle: "القوائم المطبوعة",
+    printedSub: "صور قوائم سنشري ومنشوراته، الأحدث أولاً. الأطباق أعلاه مأخوذة منها، اضغط على أي صورة للتحقق من السعر.",
+    open: "فتح",
   },
   sheet: {
     choose: "اختر واحداً",

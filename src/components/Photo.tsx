@@ -1,5 +1,6 @@
-import { Beef, CookingPot, Drumstick, Fish, Flame, Ham, Leaf, Soup, Sunrise, Wheat, type LucideIcon } from "lucide-react";
-import type { CategoryIcon, CategoryTone } from "@/data/sample-menu";
+import Image from "next/image";
+import { Beef, CookingPot, Drumstick, Egg, Fish, Flame, Ham, Leaf, Moon, Soup, Sunrise, Wheat, type LucideIcon } from "lucide-react";
+import type { CategoryIcon, CategoryTone, Img, Locale } from "@/data/sample-menu";
 
 const icons: Record<CategoryIcon, LucideIcon> = {
   breakfast: Sunrise,
@@ -12,6 +13,8 @@ const icons: Record<CategoryIcon, LucideIcon> = {
   grill: Flame,
   veg: Leaf,
   chinese: Soup,
+  egg: Egg,
+  dinner: Moon,
 };
 
 const tones: Record<CategoryTone, string> = {
@@ -22,7 +25,8 @@ const tones: Record<CategoryTone, string> = {
 };
 
 /**
- * Clearly marked photo placeholder. Used until the restaurant supplies its own
+ * A dish photo when the restaurant has one, otherwise a clearly marked placeholder.
+ * Placeholder: Used until the restaurant supplies its own
  * food photography. We never use another restaurant's or a customer's photos.
  */
 export function Photo({
@@ -31,13 +35,36 @@ export function Photo({
   label,
   className = "",
   size = "md",
+  image,
+  locale = "en",
+  sizes = "(max-width: 640px) 100vw, 400px",
 }: {
   icon: CategoryIcon;
   tone: CategoryTone;
   label: string;
   className?: string;
   size?: "sm" | "md" | "lg";
+  image?: Img;
+  locale?: Locale;
+  sizes?: string;
 }) {
+  if (image) {
+    const alt = image.alt[locale] || image.alt.en;
+    if (image.kind === "poster") {
+      // Posters are tall and full of text: show them whole over a blurred copy.
+      return (
+        <div className={`relative isolate overflow-hidden bg-century-charcoal ${className}`}>
+          <Image src={image.src} alt="" aria-hidden fill sizes={sizes} className="scale-110 object-cover opacity-40 blur-xl" />
+          <Image src={image.src} alt={alt} fill sizes={sizes} className="object-contain" />
+        </div>
+      );
+    }
+    return (
+      <div className={`relative isolate overflow-hidden bg-century-sand ${className}`}>
+        <Image src={image.src} alt={alt} fill sizes={sizes} className="object-cover" />
+      </div>
+    );
+  }
   const Icon = icons[icon];
   const iconSize = size === "lg" ? 88 : size === "sm" ? 30 : 48;
   return (

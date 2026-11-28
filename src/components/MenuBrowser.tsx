@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { categories, menuItems, type Locale } from "@/data/sample-menu";
 import { getDict, t } from "@/lib/i18n";
 import { DishCard } from "./DishCard";
+import { PrintedMenus } from "./PrintedMenus";
 
 /** Menu page: search, sticky category tabs with scroll-spy, and dish lists per category. */
 export function MenuBrowser({ locale }: { locale: Locale }) {
@@ -114,6 +115,7 @@ export function MenuBrowser({ locale }: { locale: Locale }) {
             </div>
           </section>
         ))}
+        <PrintedMenus locale={locale} />
       </div>
     </>
   );
