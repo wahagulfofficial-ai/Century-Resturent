@@ -1264,5 +1264,5 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(config.port, () => {
-  console.log(`CafeBot backend listening on http://localhost:${config.port} (/api/chat, /api/order, /api/order/items)`);
+  console.log(`CafeBot backend listening on http://localhost:${config.port} (API under /api, staff dashboard at /staff)`);
 });
