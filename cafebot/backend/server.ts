@@ -8,6 +8,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 
 // ---------- Settings (all from .env, never hardcoded) ----------
 
@@ -58,6 +59,7 @@ function loadSystemPrompt(): string {
 // ---------- Menu (from data/menu.json) ----------
 
 type MenuItem = {
+  id: string;
   name: string;
   category: string;
   description?: string;
@@ -65,6 +67,10 @@ type MenuItem = {
   allergens?: string[];
   available: boolean;
 };
+
+// Valid menu items, kept in memory so order totals use only menu.json prices.
+let menuItems: MenuItem[] = [];
+let currency = "QAR";
 
 const NO_MENU =
   "## Menu\n\nNo menu is available right now. Do not name any dishes or prices. Tell the customer to contact the restaurant for the menu.";
@@ -93,19 +99,21 @@ function loadMenu(): string {
   // Skip any item without a name or a valid price, so a typo never becomes a made-up price.
   const items = (Array.isArray(menu.items) ? menu.items : []).filter(
     (item) =>
-      typeof item?.name === "string" &&
+      typeof item?.id === "string" &&
+      typeof item.name === "string" &&
       Array.isArray(item.options) &&
       item.options.length > 0 &&
       item.options.every((o) => typeof o?.name === "string" && typeof o.price === "number"),
   );
   if (items.length === 0) return NO_MENU;
 
-  const currency = menu.currency || "QAR";
+  menuItems = items;
+  currency = menu.currency || "QAR";
   const lines = items.map((item) => {
     const prices = item.options.map((o) => `${o.name} ${currency} ${o.price.toFixed(2)}`).join(", ");
     const allergens = item.allergens?.length ? ` Allergens: ${item.allergens.join(", ")}.` : "";
     const status = item.available ? "" : " [NOT AVAILABLE TODAY]";
-    return `- ${item.name} (${item.category}): ${prices}.${status} ${item.description ?? ""}${allergens}`.trim();
+    return `- [${item.id}] ${item.name} (${item.category}): ${prices}.${status} ${item.description ?? ""}${allergens}`.trim();
   });
 
   return [
@@ -154,7 +162,8 @@ function validateBody(body: unknown): { message: string; history: ChatMessage[] 
 
 // ---------- AI provider call ----------
 
-async function askAI(messages: ChatMessage[]): Promise<string> {
+async function askAI(messages: ChatMessage[], extraSystem = ""): Promise<string> {
+  const system = extraSystem ? `${systemPrompt}\n\n${extraSystem}` : systemPrompt;
   const signal = AbortSignal.timeout(config.timeoutMs);
 
   if (config.provider === "anthropic") {
@@ -167,7 +176,7 @@ async function askAI(messages: ChatMessage[]): Promise<string> {
         "anthropic-version": "2026-10-21",
       },
       // No temperature here: current Claude models reject sampling settings.
-      body: JSON.stringify({ model: config.model, max_tokens: config.maxTokens, system: systemPrompt, messages }),
+      body: JSON.stringify({ model: config.model, max_tokens: config.maxTokens, system, messages }),
     });
     if (!res.ok) throw new Error(`AI provider returned HTTP ${res.status}`);
     const data = (await res.json()) as { content?: { type: string; text?: string }[] };
@@ -186,7 +195,7 @@ async function askAI(messages: ChatMessage[]): Promise<string> {
         ...(config.temperature !== undefined && Number.isFinite(config.temperature)
           ? { temperature: config.temperature }
           : {}),
-        messages: [{ role: "system", content: systemPrompt }, ...messages],
+        messages: [{ role: "system", content: system }, ...messages],
       }),
     });
     if (!res.ok) throw new Error(`AI provider returned HTTP ${res.status}`);
@@ -196,6 +205,170 @@ async function askAI(messages: ChatMessage[]): Promise<string> {
 
   throw new Error(`Unsupported AI_PROVIDER "${config.provider}"`);
 }
+
+// ---------- Order state (in memory, one per chat session) ----------
+//
+// No database yet: orders live in server memory and disappear when the
+// server restarts or the session is idle for 2 hours. Prices always come
+// from menu.json, never from the customer or the AI.
+
+type OrderLine = {
+  itemId: string;
+  name: string;
+  option: string;
+  unitPrice: number;
+  quantity: number;
+  lineTotal: number;
+  notes: string;
+};
+
+type Order = {
+  items: OrderLine[];
+  orderType: "delivery" | "takeaway" | null;
+  customer: { name: string | null; phone: string | null; address: string | null };
+  promotion: { id: string; name: string } | null;
+  totals: { currency: string; subtotal: number; discount: number; deliveryFee: number | null; total: number };
+  confirmation: { customerConfirmed: boolean; confirmedAt: string | null };
+  // "draft" until checkout exists. The restaurant, not CafeBot, accepts orders.
+  status: "draft";
+};
+
+const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
+const MAX_SESSIONS = 5000;
+const MAX_ORDER_LINES = 30;
+const MAX_QUANTITY = 20;
+
+const sessions = new Map<string, { order: Order; lastSeen: number }>();
+
+function newOrder(): Order {
+  return {
+    items: [],
+    orderType: null,
+    customer: { name: null, phone: null, address: null },
+    promotion: null,
+    totals: { currency, subtotal: 0, discount: 0, deliveryFee: null, total: 0 },
+    confirmation: { customerConfirmed: false, confirmedAt: null },
+    status: "draft",
+  };
+}
+
+// Returns the session's order, or starts a new session when the id is
+// missing or unknown (for example after a server restart).
+function getSession(sessionId: unknown): { sessionId: string; order: Order } | null {
+  if (typeof sessionId === "string" && sessions.has(sessionId)) {
+    const session = sessions.get(sessionId)!;
+    session.lastSeen = Date.now();
+    return { sessionId, order: session.order };
+  }
+  if (sessions.size >= MAX_SESSIONS) return null;
+  const id = randomUUID();
+  const order = newOrder();
+  sessions.set(id, { order, lastSeen: Date.now() });
+  return { sessionId: id, order };
+}
+
+const roundMoney = (n: number) => Math.round(n * 100) / 100;
+
+// Totals are always recalculated from the lines. Delivery fee stays null
+// (unknown) until the restaurant confirms it; promotions are not applied yet.
+function updateTotals(order: Order): void {
+  const subtotal = roundMoney(order.items.reduce((sum, line) => sum + line.lineTotal, 0));
+  const fee = order.totals.deliveryFee ?? 0;
+  order.totals = { ...order.totals, subtotal, total: roundMoney(subtotal - order.totals.discount + fee) };
+}
+
+type AddResult =
+  | { ok: true; line: OrderLine }
+  | { ok: false; status: number; error: string }
+  | { ok: false; status: 200; needsOption: true; question: string; options: { name: string; price: number }[] };
+
+// Adds one menu item to the order after checking it against menu.json.
+function addItem(order: Order, input: Record<string, unknown>): AddResult {
+  const ref = typeof input.itemId === "string" ? input.itemId.trim().toLowerCase() : "";
+  const item = menuItems.find((m) => m.id.toLowerCase() === ref || m.name.toLowerCase() === ref);
+  if (!ref || !item) return { ok: false, status: 404, error: "That item is not on the menu." };
+  if (!item.available) return { ok: false, status: 409, error: `${item.name} is not available right now.` };
+
+  const quantity = input.quantity === undefined ? 1 : input.quantity;
+  if (typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
+    return { ok: false, status: 400, error: `quantity must be a whole number from 1 to ${MAX_QUANTITY}.` };
+  }
+
+  const notes = input.notes === undefined ? "" : input.notes;
+  if (typeof notes !== "string" || notes.length > 200) {
+    return { ok: false, status: 400, error: "notes must be text of at most 200 characters." };
+  }
+
+  // Items with one option use it automatically. Otherwise the customer must choose.
+  let option = item.options.length === 1 ? item.options[0] : undefined;
+  if (input.option !== undefined && input.option !== "") {
+    const wanted = String(input.option).trim().toLowerCase();
+    option = item.options.find((o) => o.name.toLowerCase() === wanted);
+    if (!option) {
+      const names = item.options.map((o) => o.name).join(", ");
+      return { ok: false, status: 400, error: `${item.name} does not come in "${input.option}". Choose one of: ${names}.` };
+    }
+  }
+  if (!option) {
+    const choices = item.options.map((o) => `${o.name} (${currency} ${o.price.toFixed(2)})`).join(" or ");
+    return {
+      ok: false,
+      status: 200,
+      needsOption: true,
+      question: `Which option would you like for ${item.name}: ${choices}?`,
+      options: item.options,
+    };
+  }
+
+  // Same item, option and notes: increase the quantity instead of a new line.
+  const existing = order.items.find((l) => l.itemId === item.id && l.option === option.name && l.notes === notes.trim());
+  if (existing) {
+    if (existing.quantity + quantity > MAX_QUANTITY) {
+      return { ok: false, status: 400, error: `You can order at most ${MAX_QUANTITY} of one item.` };
+    }
+    existing.quantity += quantity;
+    existing.lineTotal = roundMoney(existing.unitPrice * existing.quantity);
+    updateTotals(order);
+    return { ok: true, line: existing };
+  }
+
+  if (order.items.length >= MAX_ORDER_LINES) {
+    return { ok: false, status: 400, error: "Your order is full. Please contact the restaurant for large orders." };
+  }
+  const line: OrderLine = {
+    itemId: item.id,
+    name: item.name,
+    option: option.name,
+    unitPrice: option.price,
+    quantity,
+    lineTotal: roundMoney(option.price * quantity),
+    notes: notes.trim(),
+  };
+  order.items.push(line);
+  updateTotals(order);
+  return { ok: true, line };
+}
+
+// Short summary for the AI, so it can describe the order without doing maths.
+function orderSummary(order: Order): string {
+  if (order.items.length === 0) return "## Current order (from the backend)\n\nThe order is empty.";
+  const lines = order.items.map(
+    (l) => `- ${l.quantity} x ${l.name} (${l.option}) = ${currency} ${l.lineTotal.toFixed(2)}${l.notes ? ` [notes: ${l.notes}]` : ""}`,
+  );
+  return [
+    "## Current order (from the backend)",
+    "",
+    "Use only these amounts. The order is not placed or accepted.",
+    "",
+    ...lines,
+    `Subtotal: ${currency} ${order.totals.subtotal.toFixed(2)}. Delivery fee: not confirmed yet.`,
+  ].join("\n");
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, session] of sessions) if (now - session.lastSeen > SESSION_TTL_MS) sessions.delete(id);
+}, 60_000).unref();
 
 // ---------- Basic rate limiting (in memory, per visitor IP) ----------
 
@@ -249,22 +422,32 @@ const server = createServer(async (req, res) => {
   if (origin && config.allowedOrigin && origin === config.allowedOrigin) {
     res.setHeader("access-control-allow-origin", origin);
     res.setHeader("vary", "origin");
-    res.setHeader("access-control-allow-methods", "POST, OPTIONS");
+    res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
     res.setHeader("access-control-allow-headers", "content-type");
   }
 
-  const path = (req.url ?? "").split("?")[0];
-  if (path !== "/api/chat") return sendJson(res, 404, { error: "Not found." });
+  const url = new URL(req.url ?? "/", "http://localhost");
+  const routes = ["/api/chat", "/api/order", "/api/order/items"];
+  if (!routes.includes(url.pathname)) return sendJson(res, 404, { error: "Not found." });
   if (req.method === "OPTIONS") {
     res.writeHead(204);
     return res.end();
   }
-  if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
 
   const ip = req.socket.remoteAddress ?? "unknown";
   if (isRateLimited(ip)) {
     return sendJson(res, 429, { error: "Too many messages. Please wait a moment and try again." });
   }
+
+  // GET /api/order?sessionId=... shows the current order.
+  if (url.pathname === "/api/order") {
+    if (req.method !== "GET") return sendJson(res, 405, { error: "Use GET." });
+    const session = getSession(url.searchParams.get("sessionId"));
+    if (!session) return sendJson(res, 503, { error: FRIENDLY_ERROR });
+    return sendJson(res, 200, session);
+  }
+
+  if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
 
   let body: unknown;
   try {
@@ -273,7 +456,23 @@ const server = createServer(async (req, res) => {
     const tooLarge = err instanceof Error && err.message === "too_large";
     return sendJson(res, tooLarge ? 413 : 400, { error: tooLarge ? "Request is too large." : "Invalid JSON." });
   }
+  if (typeof body !== "object" || body === null) return sendJson(res, 400, { error: "Request body must be a JSON object." });
+  const fields = body as Record<string, unknown>;
 
+  // POST /api/order/items adds one menu item: { sessionId?, itemId, option?, quantity?, notes? }
+  if (url.pathname === "/api/order/items") {
+    const session = getSession(fields.sessionId);
+    if (!session) return sendJson(res, 503, { error: FRIENDLY_ERROR });
+    const result = addItem(session.order, fields);
+    if (result.ok) return sendJson(res, 200, { ...session, added: result.line });
+    if ("needsOption" in result) {
+      const { question, options } = result;
+      return sendJson(res, 200, { ...session, needsOption: true, question, options });
+    }
+    return sendJson(res, result.status, { sessionId: session.sessionId, error: result.error });
+  }
+
+  // POST /api/chat
   const input = validateBody(body);
   if (typeof input === "string") return sendJson(res, 400, { error: input });
 
@@ -282,8 +481,14 @@ const server = createServer(async (req, res) => {
     return sendJson(res, 503, { error: FRIENDLY_ERROR });
   }
 
+  // If the chat has an order session, the AI sees the current order.
+  const session = typeof fields.sessionId === "string" ? sessions.get(fields.sessionId) : undefined;
+
   try {
-    const reply = await askAI([...input.history, { role: "user", content: input.message }]);
+    const reply = await askAI(
+      [...input.history, { role: "user", content: input.message }],
+      session ? orderSummary(session.order) : "",
+    );
     if (!reply) throw new Error("AI provider returned an empty reply");
     return sendJson(res, 200, { reply });
   } catch (err) {
@@ -294,5 +499,5 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(config.port, () => {
-  console.log(`CafeBot backend listening on http://localhost:${config.port}/api/chat`);
+  console.log(`CafeBot backend listening on http://localhost:${config.port} (/api/chat, /api/order, /api/order/items)`);
 });

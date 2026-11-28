@@ -25,7 +25,28 @@ Success (200): `{ "reply": "..." }`
 
 Errors return `{ "error": "..." }` with status 400 (bad input), 413 (too large), 429 (rate limited), 503 (AI not configured) or 502 (AI provider failed). Customer messages are never logged.
 
+Optional: send `sessionId` (from the order endpoints below) and the AI also sees the current order, so it can describe it without doing its own maths.
+
 No ordering tools, database or login yet.
+
+## Order (session-based, no database)
+
+Each chat session has one order, kept in server memory. It is lost when the server restarts or after 2 hours idle. Prices always come from `../data/menu.json`. A price sent by the browser is ignored.
+
+The order tracks `items` (item, option, quantity, notes, price), `orderType`, `customer`, `promotion`, `totals`, `confirmation` and `status`. For now only adding items works. Status stays `draft`, the delivery fee stays `null` (not confirmed) and no promotion is applied. Only the restaurant can accept an order.
+
+`GET /api/order?sessionId=...` returns `{ sessionId, order }`. If the id is missing or unknown, it starts a new session.
+
+`POST /api/order/items` adds one menu item:
+
+```json
+{ "sessionId": "...", "itemId": "bev-001", "option": "Large", "quantity": 2, "notes": "less sugar" }
+```
+
+- `itemId`: the menu id (or the exact item name). Unknown items return 404, and unavailable items return 409.
+- `option`: required when the item has more than one option. If it is missing, the reply is `{ "needsOption": true, "question": "Which option would you like for Karak Tea: Small (QAR 3.00) or Large (QAR 5.00)?", "options": [...] }` and nothing is added.
+- `quantity`: 1 to 20 (default 1). `notes`: optional, up to 200 characters.
+- Success returns `{ sessionId, order, added }`. Adding the same item, option and notes again raises the quantity.
 
 ## Run locally
 
