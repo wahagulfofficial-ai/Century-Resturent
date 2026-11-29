@@ -9,6 +9,9 @@ import type { Img } from "./sample-menu";
  * - poster-*: the restaurant's own wall posters (3.png).
  * - menu-*: the restaurant's printed menus and flyers (1, 2, 4, 5, 6, 7.png).
  *
+ * - Instagram (@centuryrestaurant.qa): dish photos from the restaurant's own
+ *   Instagram posts, sent by the owner (Nov 2026). Cropped to the plate.
+ *
  * NOT used: 8.png (grilled chicken), which a customer posted. It needs that
  * customer's permission first.
  */
@@ -46,6 +49,36 @@ export const photos = {
     alt: { en: "Century poster: Loaded Fries with chicken", ar: "ملصق سنشري: بطاطس محملة بالدجاج" },
     credit: "Century wall poster",
     kind: "poster",
+  },
+  igBeefRoast: {
+    src: "/images/beef-roast.jpg",
+    alt: { en: "Kerala beef roast with green chilli", ar: "روست لحم بقري على طريقة كيرالا مع فلفل أخضر" },
+    credit: "Century Restaurant on Instagram",
+  },
+  igBeefCurry: {
+    src: "/images/beef-curry.jpg",
+    alt: { en: "Pepper beef curry on a banana leaf", ar: "كاري لحم بقري بالفلفل على ورقة موز" },
+    credit: "Century Restaurant on Instagram",
+  },
+  igTandooriChicken: {
+    src: "/images/tandoori-chicken.jpg",
+    alt: { en: "Tandoori chicken with onion rings and lemon", ar: "دجاج تندوري مع حلقات البصل والليمون" },
+    credit: "Century Restaurant on Instagram",
+  },
+  igBbqChicken: {
+    src: "/images/bbq-chicken.jpg",
+    alt: { en: "Grilled barbeque chicken with fries and bread", ar: "دجاج مشوي باربكيو مع بطاطس وخبز" },
+    credit: "Century Restaurant on Instagram",
+  },
+  igAmburMuttonBiryani: {
+    src: "/images/ambur-mutton-biryani.jpg",
+    alt: { en: "Ambur mutton biriyani topped with onion", ar: "برياني أمبور باللحم مع البصل" },
+    credit: "Century Restaurant on Instagram",
+  },
+  igGheeRiceChickenFry: {
+    src: "/images/ghee-rice-chicken-fry.jpg",
+    alt: { en: "Ghee rice with fried chicken, raita and pickle", ar: "أرز بالسمن مع دجاج مقلي ورايتا ومخلل" },
+    credit: "Century Restaurant on Instagram",
   },
 } satisfies Record<string, Img>;
 

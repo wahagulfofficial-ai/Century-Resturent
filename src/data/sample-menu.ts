@@ -139,6 +139,7 @@ export const categories: Category[] = [
     blurb: { en: "Roast, fry and varattiyathu", ar: "روست، مقلي وفرتياتو" },
     icon: "beef",
     tone: "red",
+    image: photos.igBeefRoast,
   },
   {
     id: "c-mutton",
@@ -155,6 +156,7 @@ export const categories: Category[] = [
     blurb: { en: "Dum, kaada and duck biriyani", ar: "برياني دم، كادا وبط" },
     icon: "biryani",
     tone: "gold",
+    image: photos.igGheeRiceChickenFry,
   },
   {
     id: "c-fish",
@@ -171,7 +173,7 @@ export const categories: Category[] = [
     blurb: { en: "Century Special BBQ and shawarma", ar: "مشاوي سنشري الخاصة والشاورما" },
     icon: "grill",
     tone: "charcoal",
-    image: photos.posterPriceList,
+    image: photos.igBbqChicken,
   },
   {
     id: "c-veg",
@@ -196,6 +198,7 @@ export const categories: Category[] = [
     blurb: { en: "Kappa biryani, pothichoru, kothu porotta", ar: "برياني كابا، بوتيشورو، كوتو براتا" },
     icon: "dinner",
     tone: "leaf",
+    image: photos.igAmburMuttonBiryani,
   },
   {
     id: "c-egg",
@@ -239,8 +242,8 @@ export const menuItems: MenuItem[] = [
   { id: "i-ckn-kondattam", slug: "chicken-kondattam", categoryId: "c-chicken", name: { en: "Chicken Kondattam", ar: "دجاج كونداتام" }, price: qar(10), extras: breadExtras, availability: "available", spicy: true, source: "2.png", ...sample },
 
   // Beef, from 2.png
-  { id: "i-beef-roast", slug: "beef-roast", categoryId: "c-beef", name: { en: "Beef Roast", ar: "روست لحم بقري" }, price: qar(8), extras: breadExtras, availability: "available", spicy: true, featured: true, source: "2.png", ...sample },
-  { id: "i-beef-curry", slug: "beef-curry", categoryId: "c-beef", name: { en: "Beef Curry", ar: "كاري لحم بقري" }, price: qar(10), extras: breadExtras, availability: "available", spicy: true, source: "2.png (1.png shows 12 QR)", ...sample },
+  { id: "i-beef-roast", slug: "beef-roast", categoryId: "c-beef", name: { en: "Beef Roast", ar: "روست لحم بقري" }, image: photos.igBeefRoast, price: qar(8), extras: breadExtras, availability: "available", spicy: true, featured: true, source: "2.png", ...sample },
+  { id: "i-beef-curry", slug: "beef-curry", categoryId: "c-beef", name: { en: "Beef Curry", ar: "كاري لحم بقري" }, image: photos.igBeefCurry, price: qar(10), extras: breadExtras, availability: "available", spicy: true, source: "2.png (1.png shows 12 QR)", ...sample },
   { id: "i-beef-fry", slug: "beef-fry", categoryId: "c-beef", name: { en: "Beef Fry", ar: "لحم بقري مقلي" }, price: qar(10), extras: breadExtras, availability: "available", spicy: true, source: "2.png", ...sample },
   { id: "i-beef-varattiyathu", slug: "beef-varattiyathu", categoryId: "c-beef", name: { en: "Beef Varattiyathu", ar: "لحم بقري فرتياتو" }, price: qar(10), extras: breadExtras, availability: "available", spicy: true, source: "2.png", ...sample },
 
@@ -257,7 +260,7 @@ export const menuItems: MenuItem[] = [
   {
     id: "i-ghee-rice-ckn-fry", slug: "ghee-rice-kerala-live-chicken-fry", categoryId: "c-biryani",
     name: { en: "Ghee Rice with Kerala Live Chicken Fry", ar: "أرز بالسمن مع دجاج مقلي على طريقة كيرالا" },
-    image: photos.posterGheeRice,
+    image: photos.igGheeRiceChickenFry,
     price: qar(14), availability: "available", spicy: true, featured: true, source: "3.png (wall poster, \"Everyday Special\")", ...sample,
   },
 
@@ -271,7 +274,7 @@ export const menuItems: MenuItem[] = [
   {
     id: "i-bbq-chicken", slug: "bbq-chicken", categoryId: "c-grill",
     name: { en: "BBQ Chicken", ar: "دجاج مشوي باربكيو" },
-    image: photos.posterPriceList,
+    image: photos.igBbqChicken,
     price: qar(14),
     variations: [
       { id: "v-bbq-half", name: { en: "Half", ar: "نصف" }, price: qar(14) },
@@ -360,7 +363,7 @@ export const menuItems: MenuItem[] = [
     ["kothu-porotta", "c-dinner", "Kothu Porotta", "كوتو براتا", 10, {}],
     ["pothichoru", "c-dinner", "Pothichoru", "بوتيشورو", 14, {}],
     ["kudukkachi-biryani", "c-dinner", "Kudukkachi Biryani", "برياني كودوكاتشي", 12, {}],
-    ["ambur-mutton-biryani", "c-dinner", "Ambur Mutton Biryani", "برياني أمبور باللحم", 18, {}],
+    ["ambur-mutton-biryani", "c-dinner", "Ambur Mutton Biryani", "برياني أمبور باللحم", 18, { image: photos.igAmburMuttonBiryani }],
 
     ["egg-curry", "c-egg", "Egg Curry", "كاري بيض", 3, {}],
     ["egg-roast", "c-egg", "Egg Roast", "روست بيض", 4, { spicy: true }],
@@ -401,6 +404,7 @@ export const menuItems: MenuItem[] = [
   {
     id: "i-tandoori-chicken", slug: "tandoori-chicken", categoryId: "c-grill",
     name: { en: "Tandoori Chicken", ar: "دجاج تندوري" },
+    image: photos.igTandooriChicken,
     price: qar(14),
     variations: [
       { id: "v-tc-half", name: { en: "Half", ar: "نصف" }, price: qar(14) },
